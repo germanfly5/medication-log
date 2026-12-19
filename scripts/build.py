@@ -13,11 +13,16 @@ MANIFEST = (PLUGIN / "manifest.json").read_bytes()
 METADATA = json.loads(MANIFEST)
 SLUG = "medication-log"
 STEM = SLUG + "-" + METADATA["version"]
-SOURCE_FILES = (
+LICENSE_FILES = ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md")
+SOURCE_FILES = LICENSE_FILES + (
+    ".github/ISSUE_TEMPLATE/bug_report.yml",
     ".gitignore",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "docs/images/calendar-demo.png",
+    "docs/images/quick-entry-demo.png",
     "README.md",
     "README.de.md",
-    "THIRD_PARTY_NOTICES.md",
     "package.json",
     "package-lock.json",
     "plugin/i18n.mjs",
@@ -74,6 +79,7 @@ def main():
     parser.add_argument("--source", action="store_true", help="also package the source")
     args = parser.parse_args()
     print(pack(args.out_dir / (STEM + ".zip"), {
+        **{name: (PROJECT / name).read_bytes() for name in LICENSE_FILES},
         "manifest.json": MANIFEST,
         "index.html": inline_html(),
         METADATA["icon"]: (PLUGIN / METADATA["icon"]).read_bytes(),

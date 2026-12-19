@@ -13,7 +13,7 @@ from zipfile import ZipFile
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-ZIP = "medication-log-1.4.1.zip"
+ZIP = "medication-log-1.4.2.zip"
 URL = "http://127.0.0.1:18731/index.html"
 HOST_URL = "http://127.0.0.1:18731/host.html"
 DATE = "2025-01-02"
@@ -167,12 +167,15 @@ class PluginTest(unittest.TestCase):
             self.assertEqual(left.read_bytes(), right.read_bytes())
             with ZipFile(left) as archive:
                 self.assertIsNone(archive.testzip())
-                self.assertEqual(archive.namelist(), ["icon.svg", "index.html", "manifest.json"])
+                notices = ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md")
+                self.assertEqual(archive.namelist(), [*notices, "icon.svg", "index.html", "manifest.json"])
+                for name in notices:
+                    self.assertEqual(archive.read(name), (ROOT / name).read_bytes())
                 manifest = json.loads(archive.read("manifest.json"))
                 self.assertEqual(manifest["id"], "einnahmeprotokoll")
                 self.assertEqual(manifest["icon"], "icon.svg")
                 self.assertEqual(archive.read(manifest["icon"]), (ROOT / "plugin/icon.svg").read_bytes())
-                self.assertEqual(manifest["version"], "1.4.1")
+                self.assertEqual(manifest["version"], "1.4.2")
                 self.assertEqual(manifest["minSupVersion"], "19.3.0")
                 self.assertEqual(manifest["permissions"], [])
                 self.assertEqual(manifest["name"], "Medication Log")

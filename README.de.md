@@ -31,4 +31,6 @@ Beide Ansichten zeigen fiktive Testdaten.
 
 Das Plugin nutzt die Sync-Einstellungen von Super Productivity. Es hat keinen eigenen Server und keine Telemetrie. Exportierte PDFs sind lokale, unverschlüsselte Dateien. Gelöschte Einträge können im Verlauf oder in Sicherungen bleiben. Das Plugin protokolliert und gibt keine Dosierungsempfehlungen.
 
-[Build-Skript](scripts/build.py) · [Tests](tests) · [Lizenzhinweise](THIRD_PARTY_NOTICES.md)
+Das ursprüngliche Plugin wurde von [germanfly5](https://github.com/germanfly5) entwickelt. Lizenz: [Apache 2.0](LICENSE). Siehe auch [NOTICE](NOTICE) und [Drittlizenzen](THIRD_PARTY_NOTICES.md).
+
+[Mitwirken](CONTRIBUTING.md) · [Sicherheitsmeldungen](SECURITY.md)

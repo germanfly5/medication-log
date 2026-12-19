@@ -31,4 +31,6 @@ Both views use fictional demo data.
 
 The plugin uses your Super Productivity sync settings. It has no backend or telemetry. Exported PDFs are unencrypted local files. Deleted entries can remain in history or backups. The plugin logs entries; it doesn’t give dosing advice.
 
-[Build script](scripts/build.py) · [Tests](tests) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+Original plugin developed by [germanfly5](https://github.com/germanfly5). Licensed under [Apache 2.0](LICENSE); see [NOTICE](NOTICE) and [third-party notices](THIRD_PARTY_NOTICES.md).
+
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
