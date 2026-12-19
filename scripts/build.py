@@ -24,6 +24,7 @@ SOURCE_FILES = (
     "plugin/app.js",
     "plugin/export-ui.js",
     "plugin/index.html",
+    "plugin/icon.svg",
     "plugin/manifest.json",
     "plugin/model.mjs",
     "plugin/stock-ui.js",
@@ -75,6 +76,7 @@ def main():
     print(pack(args.out_dir / (STEM + ".zip"), {
         "manifest.json": MANIFEST,
         "index.html": inline_html(),
+        METADATA["icon"]: (PLUGIN / METADATA["icon"]).read_bytes(),
     }))
     if args.source:
         print(pack(args.out_dir / (STEM + "-source.zip"), {
