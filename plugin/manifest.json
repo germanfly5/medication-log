@@ -1,0 +1,13 @@
+{
+  "id": "einnahmeprotokoll",
+  "name": "Medication Log",
+  "version": "1.4.0",
+  "description": "Log medication intakes, track stock, compare periods and export selected entries as PDF.",
+  "manifestVersion": 1,
+  "minSupVersion": "19.3.0",
+  "iFrame": true,
+  "sidePanel": false,
+  "uiKit": false,
+  "permissions": [],
+  "hooks": []
+}
