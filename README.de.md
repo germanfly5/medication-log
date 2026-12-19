@@ -19,6 +19,14 @@ Halte Medikamenteneinnahmen und auf Wunsch deinen Tablettenbestand direkt in Sup
 
 Beim Update zuerst synchronisieren, dann auf allen Geräten über die bestehende Version installieren.
 
+## Screenshots
+
+Beide Ansichten zeigen fiktive Testdaten.
+
+<img src="docs/images/quick-entry-demo.png" alt="Schnelleingabe mit letzter Einnahme und Bestandsabzug" width="500">
+
+<img src="docs/images/calendar-demo.png" alt="Kalender und Tagesprotokoll mit Beispieleinträgen" width="500">
+
 ## Datenschutz
 
 Das Plugin nutzt die Sync-Einstellungen von Super Productivity. Es hat keinen eigenen Server und keine Telemetrie. Exportierte PDFs sind lokale, unverschlüsselte Dateien. Gelöschte Einträge können im Verlauf oder in Sicherungen bleiben. Das Plugin protokolliert und gibt keine Dosierungsempfehlungen.

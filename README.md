@@ -19,6 +19,14 @@ Log medication and, if you like, keep track of your tablet stock in Super Produc
 
 Updating? Sync first, then install over the existing plugin on all devices.
 
+## Screenshots
+
+Both views use fictional demo data.
+
+<img src="docs/images/quick-entry-demo.png" alt="Quick intake entry with the last logged intake and stock deduction" width="500">
+
+<img src="docs/images/calendar-demo.png" alt="Calendar and daily log with sample entries" width="500">
+
 ## Privacy
 
 The plugin uses your Super Productivity sync settings. It has no backend or telemetry. Exported PDFs are unencrypted local files. Deleted entries can remain in history or backups. The plugin logs entries; it doesn’t give dosing advice.
