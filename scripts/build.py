@@ -51,7 +51,7 @@ def inline_html():
     terser = PROJECT / "node_modules" / "terser" / "bin" / "terser"
     if not terser.is_file():
         raise SystemExit("Run npm ci --ignore-scripts before building.")
-    script = subprocess.run(["node", str(terser), "--module", "--mangle"], input=script,
+    script = subprocess.run(["node", str(terser), "--module", "--compress", "--mangle"], input=script,
                             capture_output=True, encoding="utf-8", check=True).stdout
     if "</script" in script.casefold() or "</style" in css.casefold():
         raise ValueError("inline code contains a closing HTML tag")

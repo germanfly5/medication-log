@@ -279,9 +279,15 @@ export function revisionKey({ type, entityId, revisionId }) {
   return PREFIX + type + ':' + entityId + ':' + revisionId;
 }
 
+function revisionSchema(type, value) {
+  if (type === 'stock') return ['edit', 'reconfigure', 'archive'].includes(value?.kind) ? 3 : 2;
+  if (type === 'intake' && value?.note !== undefined) return 3;
+  return value?.stock ? 2 : 1;
+}
+
 export function newRevision(type, entityId, parents, value) {
   return {
-    schema: type === 'stock' || value.stock ? 2 : 1, type, entityId, revisionId: randomId(), parents: [...parents].sort(),
+    schema: revisionSchema(type, value), type, entityId, revisionId: randomId(), parents: [...parents].sort(),
     revisedAt: new Date().toISOString(), value,
   };
 }
@@ -299,7 +305,7 @@ export function decodeRevision(key, data) {
   try {
     if (typeof key !== 'string' || !REVISION_KEY.test(key) || typeof data !== 'string') return null;
     const rev = JSON.parse(data);
-    if (!rev || rev.schema !== (rev.type === 'stock' || rev.value?.stock ? 2 : 1) || !validId(rev.entityId) || !validId(rev.revisionId) ||
+    if (!rev || rev.schema !== revisionSchema(rev.type, rev.value) || !validId(rev.entityId) || !validId(rev.revisionId) ||
         !['template', 'intake', 'stock'].includes(rev.type) || revisionKey(rev) !== key ||
         !Array.isArray(rev.parents) || new Set(rev.parents).size !== rev.parents.length ||
         !rev.parents.every((id) => validId(id) && id !== rev.revisionId) || !iso(rev.revisedAt)) {
@@ -316,14 +322,34 @@ export function decodeRevision(key, data) {
     }
     if (!validId(value.templateId) || !validWhen(value.when) ||
         (value.stock !== undefined && !validAllocation(value.stock))) return null;
+    if (value.note !== undefined && (!rev.parents.length || typeof value.note !== 'string' ||
+        noteText(value.note) !== value.note || !value.note)) return null;
     if (value.deleted === true) {
-      return rev.parents.length && !value.stock && !Object.hasOwn(value, 'amount') ? rev : null;
+      return rev.parents.length && !value.stock && value.note === undefined && !Object.hasOwn(value, 'amount') ? rev : null;
     }
     return value.deleted === undefined && typeof value.amount === 'string' &&
       decimal(value.amount) === value.amount ? rev : null;
   } catch {
     return null;
   }
+}
+
+function noteText(value) {
+  const note = value.trim();
+  if (note.length > 500) throw new Error(t('noteTooLong'));
+  return note;
+}
+
+function sameStockSpec(a, b) {
+  return ['templateId', 'unit', 'strength'].every((key) => a[key] === b[key]);
+}
+
+function stockCount(value) {
+  return value.kind === 'count' || value.kind === 'reconfigure';
+}
+
+function stockArchived(graph) {
+  return graph.revisions.some(({ value }) => value.kind === 'archive');
 }
 
 function revisionGraph(revisions) {
@@ -335,14 +361,17 @@ function revisionGraph(revisions) {
   const children = new Map();
   const remaining = new Map();
   for (const rev of revisions) {
-    if (rev.value.unit !== root.value.unit ||
-        (rev.type === 'stock' && ['name', 'templateId', 'strength'].some((key) =>
-          rev.value[key] !== root.value[key])) ||
+    if ((rev.type !== 'stock' && rev.value.unit !== root.value.unit) ||
         (rev.type === 'intake' && (rev.value.templateId !== root.value.templateId ||
           rev.value.name !== root.value.name))) return null;
     remaining.set(rev.revisionId, rev.parents.length);
     for (const parent of rev.parents) {
-      if (!indexed.has(parent)) return null;
+      const previous = indexed.get(parent);
+      if (!previous) return null;
+      if (rev.type === 'stock' && !['reconfigure', 'archive'].includes(rev.value.kind) &&
+          (!sameStockSpec(rev.value, previous.value) ||
+            (!['edit', 'count', 'archive'].includes(rev.value.kind) &&
+              rev.value.name !== previous.value.name))) return null;
       heads.delete(parent);
       if (!children.has(parent)) children.set(parent, []);
       children.get(parent).push(rev.revisionId);
@@ -388,7 +417,7 @@ export function makeSnapshot(revisions) {
   const anchors = new Map();
   for (const graph of snapshot.stock.values()) {
     for (const rev of graph.revisions) {
-      if (rev.value.kind === 'count') anchors.set(rev.revisionId, rev);
+      if (stockCount(rev.value)) anchors.set(rev.revisionId, rev);
     }
   }
   for (const graph of snapshot.intake.values()) {
@@ -434,12 +463,13 @@ function validStockRevision({ value, parents }) {
   const { name, strength, templateId, unit, kind, qty, seen, threshold } = value;
   if (!validId(templateId) || cleanText(name, 80) !== name || cleanText(unit, 32) !== unit ||
       decimal(strength) !== strength || (threshold !== null && pieces(threshold) !== threshold)) return false;
-  if (kind === 'count') {
-    return pieces(qty) === qty && Array.isArray(seen) && seen.every(validId) &&
+  if (stockCount(value)) {
+    return (kind === 'count' || parents.length > 0) && pieces(qty) === qty && Array.isArray(seen) && seen.every(validId) &&
       new Set(seen).size === seen.length;
   }
+  if (kind === 'archive') return parents.length > 0 && seen === undefined && qty === undefined;
   return parents.length === 1 && seen === undefined &&
-    (kind === 'refill' ? pieces(qty, true) === qty : kind === 'settings' && qty === undefined);
+    (kind === 'refill' ? pieces(qty, true) === qty : ['settings', 'edit'].includes(kind) && qty === undefined);
 }
 
 function autoPieces(amount, strength) {
@@ -464,11 +494,11 @@ function observedIntakeHeads(snapshot, id) {
 }
 
 function stockState(snapshot, graph) {
-  if (graph.heads.length !== 1) return { disputed: true };
+  if (stockArchived(graph) || graph.heads.length !== 1) return { disputed: true };
   const indexed = new Map(graph.revisions.map((rev) => [rev.revisionId, rev]));
   let anchor = graph.heads[0];
   let balance = 0n;
-  while (anchor.value.kind !== 'count') {
+  while (!stockCount(anchor.value)) {
     if (anchor.value.kind === 'refill') balance += BigInt(anchor.value.qty);
     anchor = indexed.get(anchor.parents[0]);
   }
@@ -478,7 +508,15 @@ function stockState(snapshot, graph) {
   for (const intake of snapshot.intake.values()) {
     if (!usedStock(intake, graph.id)) continue;
     if (intake.heads.every(({ revisionId }) => seen.has(revisionId))) continue;
-    if (intake.heads.length !== 1 || intake.revisions.some(({ revisionId }) => seen.has(revisionId))) {
+    // A note-only revision never changes the effect of a counted intake.
+    const effect = ({ value }) => value.stock?.id === graph.id
+      ? JSON.stringify([value.when.instant, value.stock.anchor, value.stock.qty, value.stock.automatic,
+        value.stock.automatic ? value.amount : null]) : null;
+    const countedEffects = new Set(intake.revisions.filter(({ revisionId }) => seen.has(revisionId)).map(effect));
+    const headEffects = new Set(intake.heads.map(effect));
+    if (headEffects.size === 1 && countedEffects.size === 1 &&
+        countedEffects.has(effect(intake.heads[0]))) continue;
+    if (headEffects.size !== 1 || countedEffects.size > 0) {
       disputed = true;
       continue;
     }

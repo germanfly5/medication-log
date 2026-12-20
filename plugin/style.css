@@ -182,3 +182,15 @@ dialog { color: var(--ep-ink); background: var(--ep-surface); border-color: var(
   margin-block: .5rem;
 }
 .language-select select { width: auto; }
+
+.note-text { white-space: pre-wrap; }
+#note-form textarea {
+  width: 100%;
+  resize: vertical;
+  padding: .45rem .65rem;
+  font: inherit;
+  color: var(--ep-ink);
+  background: var(--ep-base);
+  border: 1px solid var(--ep-edge);
+  border-radius: .4rem;
+}

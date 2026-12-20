@@ -1,6 +1,6 @@
-function stockChoices(templateId) {
+function stockChoices(templateId, existingId) {
   return [...(snapshot?.stock.values() ?? [])].filter(
-    ({ heads }) => heads[0].value.templateId === templateId
+    (graph) => graph.id === existingId || (!stockArchived(graph) && graph.heads[0].value.templateId === templateId)
   );
 }
 
@@ -15,26 +15,27 @@ function stockLabel(graph) {
 function allocation(panel, value) {
   const select = panel.querySelector('select');
   const qtyInput = panel.querySelector('input');
-  const choices = stockChoices(value.templateId);
+  const old = panel === byId('edit-stock') ? editing?.base.value.stock : null;
+  const choices = stockChoices(value.templateId, old?.id);
   if (!select.value || panel.hidden) return null;
   const automatic = select.value === 'auto';
-  const old = panel === byId('edit-stock') ? editing?.base.value.stock : null;
   const autoGraph = old?.automatic ? choices.find(({ id }) => id === old.id) : choices.length === 1 && choices[0];
-  const graph = automatic
-    ? autoGraph && autoGraph.heads[0].value.unit === value.unit && autoGraph
-    : choices.find(({ id }) => id === select.value);
-  if (!graph || graph.heads.length !== 1) {
+  const graph = automatic ? autoGraph : choices.find(({ id }) => id === select.value);
+  const preserving = graph && old?.id === graph.id;
+  const anchor = preserving ? graph.revisions.find(({ revisionId }) => revisionId === old.anchor)
+    : graph && stockState(snapshot, graph).anchor;
+  if (!anchor || (automatic && anchor.value.unit !== value.unit)) {
+    if (old && (preserving || automatic)) throw new Error(t('stockConflictError'));
     if (automatic) return null;
     throw new Error(t('stockConflictError'));
   }
-  const { anchor } = stockState(snapshot, graph);
-  const qty = automatic ? autoPieces(value.amount, graph.heads[0].value.strength) : pieces(qtyInput.value, true);
+  const qty = automatic ? autoPieces(value.amount, anchor.value.strength) : pieces(qtyInput.value, true);
   if (!qty) {
     if (old?.automatic) throw new Error(t('noWholeDeduction'));
     return null;
   }
   // Preserve the original causal link when correcting an already assigned intake.
-  return { id: graph.id, anchor: old?.id === graph.id ? old.anchor : anchor.revisionId, qty, automatic };
+  return { id: graph.id, anchor: anchor.revisionId, qty, automatic };
 }
 
 function verifyAllocation(panel, value, before) {
@@ -60,7 +61,18 @@ function allocationPreview(panel, value) {
       return;
     }
     const graph = snapshot.stock.get(link.id);
+    const anchorVersion = graph.revisions.find(({ revisionId }) => revisionId === link.anchor);
+    const original = anchorVersion.value;
+    if (stockArchived(graph) || !sameStockSpec(original, graph.heads[0].value)) {
+      hint.textContent = t('assignmentPrefix') + link.qty + t('piecesFrom') + original.name + ' · ' +
+        shownDecimal(original.strength) + ' ' + original.unit + t('perPiece') + '. ' + t('historicalStockLink');
+      return;
+    }
     const { anchor, balance, disputed } = stockState(snapshot, graph);
+    if (!anchor) {
+      hint.textContent = t('stockConflictError');
+      return;
+    }
     const historical = panel.id === 'edit-stock' && editing.base.value.stock &&
       editing.base.value.stock.anchor !== anchor.revisionId;
     const changedStock = panel.id === 'edit-stock' && editing.base.value.stock &&
@@ -82,13 +94,13 @@ function allocationPreview(panel, value) {
 function configureAllocation(panel, value, editingIntake = false) {
   const select = panel.querySelector('select');
   const input = panel.querySelector('input');
-  const choices = stockChoices(value?.templateId);
-  panel.dataset.choices = choices.map(stockLabel).join('\n');
   const old = value?.stock;
+  const choices = stockChoices(value?.templateId, old?.id);
+  panel.dataset.choices = choices.map(stockLabel).join('\n');
   panel.hidden = !choices.length;
   select.replaceChildren(new Option(t('noDeduction'), ''),
     ...(!editingIntake || old?.automatic ? [new Option(t('automaticDeduction'), 'auto')] : []),
-    ...choices.map((graph) => new Option(stockLabel(graph), graph.id)));
+    ...choices.map((graph) => new Option(stockLabel(graph) + (stockArchived(graph) ? t('archivedSuffix') : ''), graph.id)));
   select.value = editingIntake ? (old?.automatic ? 'auto' : old?.id ?? '') : 'auto';
   input.value = old?.qty ?? '';
   panel.querySelector('p').textContent = '';
@@ -157,18 +169,21 @@ function editAllocationPreview() {
 function stockEventLabel({ value, revisedAt }) {
   const { kind, qty, threshold } = value;
   const time = localClock(new Date(revisedAt));
-  return shownDate(time.date) + ' · ' + time.time + ' · ' + (kind === 'count' ? t('countedPrefix') + qty + t('piecesSuffix')
+  return shownDate(time.date) + ' · ' + time.time + ' · ' + (kind === 'archive' ? t('stockArchived') :
+    kind === 'edit' ? t('editStock') + ' · ' + value.name :
+    stockCount(value) ? t('countedPrefix') + qty + t('piecesSuffix')
     : kind === 'refill' ? t('refilledPrefix') + qty + t('piecesSuffix')
     : threshold === null ? t('lowStockOff') : t('warnBelowPrefix') + threshold + t('piecesSuffix'));
 }
 
 function stockCard(graph) {
   const card = element('li');
-  const { value } = graph.heads[0];
+  const archived = stockArchived(graph);
+  const { value } = archived ? graph.revisions.find(({ value }) => value.kind === 'archive') : graph.heads[0];
   const { balance, disputed } = stockState(snapshot, graph);
   const name = snapshot.template.get(value.templateId)?.heads[0].value.name ?? t('template');
   card.append(element('strong', name + ' · ' + stockLabel(graph)),
-    element('p', !readySnapshot() || disputed ? t('reconcileStock')
+    element('p', archived ? t('stockArchived') : !readySnapshot() || disputed ? t('reconcileStock')
       : t('stockBalancePrefix') + balance + t('piecesSuffix') + (balance < 0n ? t('checkStockSuffix') : '')));
   const form = element('form');
   const select = element('select');
@@ -176,6 +191,17 @@ function stockCard(graph) {
     new Option(t('configureWarning'), 'settings'));
   const field = element('label', t('stockAction'));
   field.append(select);
+  const differingSpecs = graph.heads.some((head) => !sameStockSpec(head.value, value));
+  const differingDefinitions = differingSpecs || graph.heads.some((head) => head.value.name !== value.name);
+  const definitions = element('select');
+  const definition = element('label', t('chooseStockDefinition'));
+  definition.hidden = !differingDefinitions;
+  definition.append(definitions);
+  definitions.replaceChildren(new Option(t('chooseStockDefinition'), ''), ...graph.heads.map((head) =>
+    new Option([head.value.name, head.value.strength, head.value.unit,
+      snapshot.template.get(head.value.templateId)?.heads[0]?.value.name ?? t('template')].join(' · '), head.revisionId)));
+  definitions.required = differingDefinitions;
+  definitions.disabled = !differingDefinitions;
   const number = element('input');
   number.inputMode = 'numeric';
   number.maxLength = 15;
@@ -191,7 +217,7 @@ function stockCard(graph) {
   select.addEventListener('change', setting);
   const save = element('button', t('saveStockAction'));
   save.disabled = !writable();
-  form.append(field, quantity, save);
+  form.append(field, ...(differingDefinitions ? [definition] : []), quantity, save);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     mutate('stock-error', async () => {
@@ -199,11 +225,12 @@ function stockCard(graph) {
       if (kind !== 'count' && graph.heads.length > 1) throw new Error(t('concurrentStockError'));
       const parents = graph.heads.map(({ revisionId }) => revisionId);
       await currentHeads('stock', graph.id, parents);
-      const { name, unit, strength, templateId } = value;
+      const selected = differingDefinitions ? graph.heads.find(({ revisionId }) => revisionId === definitions.value).value : value;
+      const { name, unit, strength, templateId } = selected;
       const sameThreshold = graph.heads.every((head) => head.value.threshold === value.threshold);
       const threshold = kind === 'settings'
         ? (number.value.trim() ? pieces(number.value) : null) : sameThreshold ? value.threshold : null;
-      const change = { kind, name, unit, strength, templateId, threshold };
+      const change = { kind: differingSpecs ? 'reconfigure' : kind, name, unit, strength, templateId, threshold };
       if (kind !== 'settings') change.qty = pieces(number.value, kind === 'refill');
       if (kind === 'count') change.seen = observedIntakeHeads(snapshot, graph.id);
       await saveRevision(newRevision('stock', graph.id, parents, change));
@@ -216,13 +243,19 @@ function stockCard(graph) {
     events.append(element('li', stockEventLabel(rev) + (rev.value.kind === 'settings' ? '' : ' · ' + setting)));
   }
   detail.append(element('summary', t('stockHistory')), events);
-  if (value.threshold !== null && graph.heads.length === 1) {
+  if (!archived && value.threshold !== null && graph.heads.length === 1) {
     card.append(element('p', t('warningBelowPrefix') + value.threshold + t('piecesPeriod')));
   }
-  if (graph.heads.length > 1) {
+  if (!archived && graph.heads.length > 1) {
     card.append(element('p', t('concurrentStockHelp')));
   }
-  card.append(form, detail);
+  if (!archived) {
+    const actions = element('div', undefined, 'actions');
+    if (graph.heads.length === 1) actions.append(button(t('editStock'), () => openStockEdit(graph)));
+    actions.append(button(t('deleteStock'), () => openStockDelete(graph)));
+    card.append(actions, form);
+  }
+  card.append(detail);
   return card;
 }
 
@@ -235,7 +268,11 @@ function renderStock() {
     new Option(heads[0].value.name + ' · ' + heads[0].value.unit, id)));
   select.value = choices.length === 1 ? choices[0].id : selected;
   form.querySelector('fieldset').disabled = !writable() || !choices.length;
-  byId('stock-list').replaceChildren(...[...(snapshot?.stock.values() ?? [])].map(stockCard));
+  const stocks = [...(snapshot?.stock.values() ?? [])];
+  const archived = stocks.filter(stockArchived);
+  byId('stock-list').replaceChildren(...stocks.filter((graph) => !stockArchived(graph)).map(stockCard));
+  byId('archived-stock').hidden = !archived.length;
+  byId('archived-stock-list').replaceChildren(...archived.map(stockCard));
   renderStockQuick(false);
 }
 
@@ -265,4 +302,98 @@ function initStock() {
   });
   quickForm.addEventListener('input', () => renderStockQuick(false));
   editForm.addEventListener('input', editAllocationPreview);
+  initStockManagement();
+}
+
+let stockEditForm;
+let stockDeleteForm;
+let managingStock;
+
+function stockWasUsed(id) {
+  return [...snapshot.intake.values()].some((graph) => usedStock(graph, id));
+}
+
+function editedStockSpec() {
+  const fields = stockEditForm.elements;
+  return { templateId: fields.template.value, strength: decimal(fields.strength.value),
+    unit: cleanText(fields.unit.value, 32) };
+}
+
+function toggleRecount() {
+  let changed = false;
+  try { changed = !sameStockSpec(editedStockSpec(), managingStock.heads[0].value); }
+  catch { /* The field error is shown when saving. */ }
+  byId('stock-edit-count').hidden = !changed;
+  stockEditForm.elements.qty.required = changed;
+}
+
+function openStockEdit(graph) {
+  managingStock = graph;
+  const { value } = graph.heads[0];
+  const { template, name, strength, unit, threshold, qty } = stockEditForm.elements;
+  const linked = stockWasUsed(graph.id);
+  const templates = activeTemplates();
+  const current = snapshot.template.get(value.templateId);
+  if (current && !templates.some(({ id }) => id === current.id)) templates.push(current);
+  template.replaceChildren(...templates.map(({ id, heads }) => new Option(heads[0].value.name, id)));
+  template.value = value.templateId;
+  name.value = value.name;
+  strength.value = shownDecimal(value.strength);
+  unit.value = value.unit;
+  threshold.value = value.threshold ?? '';
+  qty.value = '';
+  for (const field of [template, strength, unit]) field.disabled = linked;
+  byId('stock-edit-help').textContent = linked ? t('usedStockLock') : t('stockRecountForEdit');
+  byId('stock-edit-error').textContent = '';
+  toggleRecount();
+  byId('stock-edit-dialog').showModal();
+}
+
+function openStockDelete(graph) {
+  managingStock = graph;
+  byId('stock-to-delete').textContent = stockLabel(graph);
+  byId('stock-delete-error').textContent = '';
+  byId('stock-delete-dialog').showModal();
+}
+
+function initStockManagement() {
+  stockEditForm = byId('stock-edit-form');
+  stockDeleteForm = byId('stock-delete-form');
+  stockEditForm.addEventListener('input', toggleRecount);
+  stockEditForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    mutate('stock-edit-error', async () => {
+      const { id, heads: [old] } = managingStock;
+      const [base] = await currentHeads('stock', id, [old.revisionId]);
+      if (stockArchived(snapshot.stock.get(id))) throw new Error(t('stockChanged'));
+      const { name, threshold, qty } = stockEditForm.elements;
+      const spec = editedStockSpec();
+      const reconfigured = !sameStockSpec(spec, base.value);
+      if (reconfigured && stockWasUsed(id)) throw new Error(t('usedStockLock'));
+      if (spec.templateId !== base.value.templateId && !activeTemplates().some(({ id }) => id === spec.templateId)) {
+        throw new Error(t('chooseVisibleTemplate'));
+      }
+      const updated = { ...spec, name: cleanText(name.value, 80),
+        threshold: threshold.value.trim() ? pieces(threshold.value) : null,
+        kind: reconfigured ? 'reconfigure' : 'edit' };
+      if (reconfigured) {
+        updated.qty = pieces(qty.value);
+        updated.seen = [];
+      }
+      await saveRevision(newRevision('stock', id, [base.revisionId], updated));
+      byId('stock-edit-dialog').close();
+    });
+  });
+
+  stockDeleteForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    mutate('stock-delete-error', async () => {
+      const { id, heads } = managingStock;
+      const parents = heads.map(({ revisionId }) => revisionId);
+      await currentHeads('stock', id, parents);
+      const { name, unit, strength, templateId, threshold } = heads[0].value;
+      await saveRevision(newRevision('stock', id, parents, { kind: 'archive', name, unit, strength, templateId, threshold }));
+      byId('stock-delete-dialog').close();
+    });
+  });
 }

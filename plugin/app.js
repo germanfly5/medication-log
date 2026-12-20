@@ -253,10 +253,51 @@ function renderDay() {
     const actions = element('div', undefined, 'actions');
     actions.append(button(t('edit'), () => openEditor(graph, revisionId)),
       button(t('delete'), () => confirmDeletion(graph.heads[0])));
-    card.append(head, timeLine, actions, history(graph));
+    if (value.note) card.append(head, timeLine, intakeNote(value.note));
+    else card.append(head, timeLine);
+    actions.append(button(value.note ? t('editNote') : t('addNote'), () => openNote(graph.heads[0])));
+    card.append(actions, history(graph));
     return card;
   }));
 }
+
+function intakeNote(note) {
+  const wrapper = element('div');
+  wrapper.append(element('strong', t('note')), element('p', note, 'note-text'));
+  return wrapper;
+}
+
+const noteDialog = byId('note-dialog');
+const noteForm = byId('note-form');
+let noting;
+
+function openNote(revision) {
+  if (!writable()) return;
+  noting = revision;
+  noteForm.elements.note.value = revision.value.note ?? '';
+  byId('note-error').textContent = '';
+  noteDialog.showModal();
+}
+
+for (const cancel of document.querySelectorAll('[data-close-dialog]')) {
+  cancel.addEventListener('click', () => cancel.closest('dialog').close());
+}
+
+noteForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  mutate('note-error', async () => {
+    const { entityId, revisionId } = noting;
+    const [base] = await currentHeads('intake', entityId, [revisionId]);
+    const note = noteText(noteForm.elements.note.value);
+    if (note !== (base.value.note ?? '')) {
+      const value = { ...base.value };
+      if (note) value.note = note;
+      else delete value.note;
+      await saveRevision(newRevision('intake', entityId, [revisionId], value));
+    }
+    noteDialog.close();
+  });
+});
 
 function renderDeleted() {
   const deleted = [...(snapshot?.intake.values() ?? [])]
@@ -421,6 +462,7 @@ function renderConflicts() {
             if (type === 'intake') showDay(chosen.value.when.date);
           });
         })));
+      if (head.value.note) variant.insertBefore(intakeNote(head.value.note), variant.lastChild);
       variants.append(variant);
     }
     card.append(variants, history(graph));

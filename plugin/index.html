@@ -167,6 +167,10 @@
       </form>
       <p id="stock-error" class="error" role="alert"></p>
       <ul id="stock-list" class="cards" data-i18n-label="tabletStock" aria-label="Tablet stock"></ul>
+      <details id="archived-stock" hidden>
+        <summary data-i18n="archivedStock"></summary>
+        <ul id="archived-stock-list" class="cards"></ul>
+      </details>
     </details>
     </div>
 
@@ -210,6 +214,49 @@
     </label>
   </template>
 
+  <dialog id="note-dialog" aria-labelledby="note-heading">
+    <form id="note-form">
+      <h2 id="note-heading" data-i18n="editNote"></h2>
+      <label><span data-i18n="note"></span><textarea name="note" maxlength="500" rows="4" aria-describedby="note-help"></textarea></label>
+      <p id="note-help" data-i18n="noteHelp"></p>
+      <p id="note-error" class="error" role="alert"></p>
+      <div class="actions">
+        <button type="button" data-close-dialog data-i18n="cancel"></button>
+        <button type="submit" class="primary" data-i18n="saveChanges"></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="stock-edit-dialog" aria-labelledby="stock-edit-heading">
+    <form id="stock-edit-form">
+      <h2 id="stock-edit-heading" data-i18n="editStock"></h2>
+      <div class="fields">
+        <label><span data-i18n="stockTemplate"></span><select name="template" required></select></label>
+        <label><span data-i18n="stockName"></span><input name="name" maxlength="80" required></label>
+        <label><span data-i18n="strengthPerPiece"></span><input name="strength" maxlength="65" inputmode="decimal" required></label>
+        <label><span data-i18n="strengthUnit"></span><input name="unit" maxlength="32" required></label>
+        <label><span data-i18n="threshold"></span><input name="threshold" maxlength="15" inputmode="numeric"></label>
+        <label id="stock-edit-count" hidden><span data-i18n="countedPieces"></span><input name="qty" maxlength="15" inputmode="numeric"></label>
+      </div>
+      <p id="stock-edit-help"></p>
+      <p id="stock-edit-error" class="error" role="alert"></p>
+      <div class="actions">
+        <button type="button" data-close-dialog data-i18n="cancel"></button>
+        <button type="submit" class="primary" data-i18n="saveChanges"></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="stock-delete-dialog" aria-labelledby="stock-delete-heading">
+    <form id="stock-delete-form">
+      <h2 id="stock-delete-heading" data-i18n="deleteStockTitle"></h2>
+      <p id="stock-to-delete"></p>
+      <p data-i18n="deleteStockHelp"></p>
+      <p id="stock-delete-error" class="error" role="alert"></p>
+      <div class="actions">
+        <button type="button" data-close-dialog data-i18n="cancel" autofocus></button>
+        <button type="submit" data-i18n="deleteStock"></button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="editor" aria-labelledby="editor-heading">
     <form id="edit-form">
       <h2 id="editor-heading"></h2>
