@@ -259,7 +259,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~
 
-## terser 5.44.1
+## terser 5.51.3
 
 ~~~text
 Copyright 2012-2018 (c) Mihai Bazon <mihai.bazon@gmail.com>
