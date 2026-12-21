@@ -1,5 +1,11 @@
 const messages = {
   en: {
+    favorites: "Favorites",
+    pinFavorite: "Pin to favorites",
+    unpinFavorite: "Unpin from favorites",
+    moveUp: "Move up",
+    moveDown: "Move down",
+    backdate: "Log an intake for this day",
     effectWindow: "Estimated effect window",
     editEffect: "Edit effect window",
     effectDelay: "Minutes until estimated start",
@@ -252,6 +258,12 @@ const messages = {
     languageNotSaved: "The language preference could not be saved on this device."
   },
   de: {
+    favorites: "Favoriten",
+    pinFavorite: "An Favoriten anheften",
+    unpinFavorite: "Von Favoriten lösen",
+    moveUp: "Nach oben",
+    moveDown: "Nach unten",
+    backdate: "Einnahme für diesen Tag nachtragen",
     effectWindow: "Geschätztes Wirkfenster",
     editEffect: "Wirkfenster bearbeiten",
     effectDelay: "Minuten bis zum geschätzten Beginn",

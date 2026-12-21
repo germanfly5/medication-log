@@ -7,7 +7,9 @@ Log medication and, if you like, keep track of your tablet stock in Super Produc
 ## What it does
 
 - Log an intake from a template, see your last entry, and edit, delete or undo entries.
-- Browse your calendar, add or edit intake notes in History, and compare weekly or monthly totals.
+- Pin and reorder favorite templates for quick entry, separately in each app profile.
+- Browse your calendar, log a past intake for a selected day, and add or edit intake notes in History.
+- Compare weekly or monthly totals.
 - See a self-estimated effect window in History, based on a template or set per entry. It does not indicate when to take another dose.
 - Track tablet stock by strength. Edit or remove stock entries, restock, recount, and set low-stock alerts.
 - Filter by medication and date: preview on Android, save a PDF on supported desktops.
@@ -15,7 +17,7 @@ Log medication and, if you like, keep track of your tablet stock in Super Produc
 
 ## Install
 
-1. Download the [install ZIP](../../releases/latest).
+1. Download `medication-log-<version>.zip` from the [latest release](../../releases/latest), not the source archive.
 2. On each device, open **Settings → Plugins**, install the ZIP as-is and enable Medication Log.
 
 Updating? Sync first, then install v1.6.0 or later over the existing plugin on every synced device before saving an effect window. Older versions can’t read records that contain one.

@@ -104,6 +104,56 @@ function makeClock(container, form) {
 const quickClock = makeClock(byId('quick-clock'), quickForm);
 const editClock = makeClock(byId('edit-clock'), editForm);
 
+const backdateDialog = byId('backdate-dialog');
+const backdateForm = byId('backdate-form');
+const backdateClock = makeClock(byId('backdate-clock'), backdateForm);
+const backdateStock = byId('backdate-stock');
+backdateStock.append(...[...byId('quick-stock').children].map((child) => child.cloneNode(true)));
+backdateForm.elements.date.readOnly = true;
+
+const favoritesKey = 'einnahmeprotokoll:favorites';
+let favorites = [];
+try {
+  const stored = JSON.parse(localStorage.getItem(favoritesKey));
+  if (Array.isArray(stored)) favorites = [...new Set(stored.filter(validId))];
+} catch {
+  // Capture remains available in profiles without local storage.
+}
+
+function favoritesFirst(choices) {
+  const ranks = new Map(favorites.map((id, index) => [id, index]));
+  return choices.sort((a, b) => (ranks.get(a.id) ?? favorites.length) - (ranks.get(b.id) ?? favorites.length));
+}
+
+function changeFavorites(id, shift = 0) {
+  const from = favorites.indexOf(id);
+  if (shift) {
+    const active = new Set(activeTemplates().map(({ id }) => id));
+    const visible = favorites.filter((key) => active.has(key));
+    const neighbor = visible[visible.indexOf(id) + shift];
+    const to = favorites.indexOf(neighbor);
+    if (to < 0) return;
+    [favorites[from], favorites[to]] = [favorites[to], favorites[from]];
+  } else if (from >= 0) favorites.splice(from, 1);
+  else favorites.push(id);
+  try { localStorage.setItem(favoritesKey, JSON.stringify(favorites)); }
+  catch { /* Keep the current session order when local storage is unavailable. */ }
+  renderChoices();
+  renderTemplates();
+}
+
+function templateLabel({ heads: [{ value }] }) {
+  return value.name + ' · ' + value.unit;
+}
+
+function setTemplateOptions(select, choices) {
+  const selected = select.value;
+  select.replaceChildren(new Option(t('chooseTemplate'), ''),
+    ...choices.map((graph) => new Option(templateLabel(graph), graph.id)));
+  select.value = choices.some(({ id }) => id === selected) ? selected :
+    (choices.length === 1 ? choices[0].id : '');
+}
+
 function openView(view) {
   for (const tab of document.querySelectorAll('[data-view]')) {
     const active = tab.dataset.view === view;
@@ -154,15 +204,52 @@ function activeTemplates() {
 }
 
 function renderChoices() {
-  const selected = quickTemplate.value;
-  const choices = activeTemplates();
-  const opts = choices.map(({ id, heads: [{ value }] }) => [id, value.name + ' · ' + value.unit]);
-  quickTemplate.replaceChildren(new Option(t('chooseTemplate'), ''),
-    ...opts.map(([id, label]) => new Option(label, id)));
-  quickTemplate.value = choices.some(({ id }) => id === selected) ? selected :
-    (choices.length === 1 ? choices[0].id : '');
+  const choices = favoritesFirst(activeTemplates());
+  setTemplateOptions(quickTemplate, choices);
+  const pinned = choices.filter(({ id }) => favorites.includes(id));
+  byId('quick-favorites').hidden = !pinned.length;
+  const buttons = pinned.map((graph) => {
+    const pick = button(templateLabel(graph), () => {
+      quickTemplate.value = graph.id;
+      quickTemplate.dispatchEvent(new Event('change'));
+    });
+    pick.setAttribute('aria-pressed', String(graph.id === quickTemplate.value));
+    return pick;
+  });
+  byId('favorite-choices').replaceChildren(...buttons);
   renderUnit();
   byId('quick-hint').hidden = !snapshot || choices.length > 0;
+}
+
+function activeBackdate() {
+  const templateId = backdateForm.elements.template.value;
+  const unit = snapshot?.template.get(templateId)?.heads[0]?.value.unit;
+  let when;
+  try { when = backdateClock.read(); } catch { /* The save action validates the clock. */ }
+  return { templateId, unit, when, amount: backdateForm.elements.amount.value };
+}
+
+function renderBackdate() {
+  const value = activeBackdate();
+  if (backdateStock.dataset.template !== value.templateId) {
+    backdateStock.dataset.template = value.templateId;
+    configureAllocation(backdateStock, value);
+  }
+  byId('backdate-unit').textContent = value.unit ? '(' + value.unit + ')' : '';
+  allocationPreview(backdateStock, value);
+}
+
+function openBackdate() {
+  const now = localClock();
+  if (!writable() || selectedDay >= now.date) return;
+  backdateForm.reset();
+  setTemplateOptions(backdateForm.elements.template, favoritesFirst(activeTemplates()));
+  backdateClock.set({ ...now, date: selectedDay, time: '' }, false);
+  backdateStock.dataset.template = '';
+  configureAllocation(backdateStock, {});
+  byId('backdate-error').textContent = '';
+  renderBackdate();
+  backdateDialog.showModal();
 }
 
 function renderUnit() {
@@ -176,6 +263,10 @@ function updateControls() {
   byId('retry').disabled = busy || !snapshot;
   byId('template-fields').disabled = !writable();
   byId('quick-fields').disabled = !writable() || !activeTemplates().length;
+  byId('backdate-fields').disabled = !writable();
+  byId('backdate-save').disabled = !writable();
+  byId('backdate-cancel').disabled = busy;
+  byId('backdate-open').disabled = !writable() || !activeTemplates().length;
   byId('edit-fields').disabled = !writable();
   byId('confirm-edit').disabled = !writable();
   byId('confirm-delete').disabled = !writable() || !deleteForm.elements.upgraded.checked;
@@ -228,6 +319,7 @@ function renderDay() {
   const list = byId('day-entries');
   const status = byId('day-status');
   byId('day-detail-heading').textContent = t('entriesAt') + shownDate(selectedDay);
+  byId('backdate-open').hidden = selectedDay >= localClock().date;
   if (!snapshot) {
     list.replaceChildren();
     status.textContent = t('dailyUnavailable');
@@ -467,7 +559,9 @@ function renderTemplates() {
   const templates = [...(snapshot?.template.values() ?? [])].filter(({ heads }) => heads.length === 1)
     .sort((a, b) => Number(a.heads[0].value.hidden) - Number(b.heads[0].value.hidden) ||
       a.heads[0].value.name.localeCompare(b.heads[0].value.name, locale()) || a.id.localeCompare(b.id));
-  list.replaceChildren(...templates.map((graph) => {
+  const active = favoritesFirst(templates.filter(({ heads }) => !heads[0].value.hidden));
+  const pinned = active.filter(({ id }) => favorites.includes(id));
+  list.replaceChildren(...[...active, ...templates.filter(({ heads }) => heads[0].value.hidden)].map((graph) => {
     const head = graph.heads[0];
     const card = element('li');
     card.append(element('p', valueLabel(head)));
@@ -485,6 +579,12 @@ function renderTemplates() {
       card.append(element('p', t('effectDelay') + ': ' + delay + ' · ' + t('effectDuration') + ': ' + duration));
     }
     actions.append(button(t('editEffect'), () => openEffect(head)));
+    if (!head.value.hidden) {
+      const index = pinned.findIndex(({ id }) => id === graph.id);
+      actions.append(button(index < 0 ? t('pinFavorite') : t('unpinFavorite'), () => changeFavorites(graph.id)));
+      if (index > 0) actions.append(button(t('moveUp'), () => changeFavorites(graph.id, -1)));
+      if (index >= 0 && index < pinned.length - 1) actions.append(button(t('moveDown'), () => changeFavorites(graph.id, 1)));
+    }
     card.append(actions, history(graph));
     return card;
   }));
@@ -697,6 +797,8 @@ byId('undo-recent').addEventListener('click', () => {
   if (recentIntake && !byId('undo-recent').disabled) confirmDeletion(recentIntake, true);
 });
 quickTemplate.addEventListener('change', () => {
+  [...byId('favorite-choices').children].forEach((pick, index) =>
+    pick.setAttribute('aria-pressed', String(quickTemplate.options[index + 1].value === quickTemplate.value)));
   renderUnit();
   renderStockQuick(true);
   if (quickTemplate.value) quickForm.elements.amount.focus();
@@ -768,31 +870,50 @@ templateForm.addEventListener('submit', (event) => {
   });
 });
 
+async function saveIntake(form, clock, panel, onVisible) {
+  const amount = decimal(form.elements.amount.value);
+  const when = clock.read();
+  const chosen = snapshot.template.get(form.elements.template.value);
+  if (!chosen || chosen.heads.length !== 1) throw new Error(t('chooseVisibleTemplate'));
+  const input = { templateId: chosen.id, unit: chosen.heads[0].value.unit, when, amount };
+  const stock = allocation(panel, input);
+  const [head] = await currentHeads('template', chosen.id, [chosen.heads[0].revisionId]);
+  verifyAllocation(panel, input, stock);
+  if (head.value.hidden) throw new Error(t('templateArchived'));
+  const { name, unit, effectWindow } = head.value;
+  await saveRevision(newRevision('intake', randomId(), [], {
+    templateId: chosen.id, name, unit, amount, when, ...(stock && { stock }),
+    ...(effectWindow && { effectWindow: { ...effectWindow } }),
+  }), () => {
+    onVisible(input);
+    showDay(when.date);
+  });
+}
+
 quickForm.addEventListener('submit', (event) => {
   event.preventDefault();
   mutate('quick-error', async () => {
-    const amount = decimal(quickForm.elements.amount.value);
     if (!manualQuickTime) useQuickNow();
-    const when = quickClock.read();
-    const chosen = snapshot.template.get(quickTemplate.value);
-    if (!chosen || chosen.heads.length !== 1) throw new Error(t('chooseVisibleTemplate'));
     const panel = byId('quick-stock');
-    const input = { templateId: chosen.id, unit: chosen.heads[0].value.unit, when, amount };
-    const stock = allocation(panel, input);
-    const [head] = await currentHeads('template', chosen.id, [chosen.heads[0].revisionId]);
-    verifyAllocation(panel, input, stock);
-    if (head.value.hidden) throw new Error(t('templateArchived'));
-    const { name, unit, effectWindow } = head.value;
-    await saveRevision(newRevision('intake', randomId(), [], {
-      templateId: chosen.id, name, unit, amount, when, ...(stock && { stock }),
-      ...(effectWindow && { effectWindow: { ...effectWindow } }),
-    }), () => {
+    await saveIntake(quickForm, quickClock, panel, (input) => {
       quickForm.elements.amount.value = '';
       configureAllocation(panel, input);
       useQuickNow();
       captureTime.open = false;
-      showDay(when.date);
     });
+  });
+});
+
+byId('backdate-open').addEventListener('click', openBackdate);
+backdateForm.addEventListener('input', renderBackdate);
+backdateForm.elements.template.addEventListener('change', renderBackdate);
+backdateDialog.addEventListener('cancel', (event) => { if (busy) event.preventDefault(); });
+backdateForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  mutate('backdate-error', async () => {
+    await saveIntake(backdateForm, backdateClock, backdateStock, () => backdateDialog.close());
+    // Keep the existing retry control accessible if the host has not confirmed the write.
+    if (pending) backdateDialog.close();
   });
 });
 
@@ -822,6 +943,7 @@ function renderLanguage() {
   localizeMarkup();
   quickClock.localize();
   editClock.localize();
+  backdateClock.localize();
   if (manualQuickTime) updateQuickTimeLabel();
   else byId('capture-time-label').textContent = t('now');
   localizeExport();

@@ -49,7 +49,10 @@ function allocationPreview(panel, value) {
   const input = panel.querySelector('input');
   const choice = panel.querySelector('select').value;
   input.parentElement.hidden = !choice || choice === 'auto';
-  if (panel.hidden) return;
+  if (panel.hidden || !value.when) {
+    hint.textContent = '';
+    return;
+  }
   if (!choice) {
     hint.textContent = t('noDeductionHelp');
     return;

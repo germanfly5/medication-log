@@ -13,7 +13,7 @@ from zipfile import ZipFile
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-ZIP = "medication-log-1.6.0.zip"
+ZIP = "medication-log-1.7.0.zip"
 URL = "http://127.0.0.1:18731/index.html"
 HOST_URL = "http://127.0.0.1:18731/host.html"
 DATE = "2025-01-02"
@@ -175,7 +175,7 @@ class PluginTest(unittest.TestCase):
                 self.assertEqual(manifest["id"], "einnahmeprotokoll")
                 self.assertEqual(manifest["icon"], "icon.svg")
                 self.assertEqual(archive.read(manifest["icon"]), (ROOT / "plugin/icon.svg").read_bytes())
-                self.assertEqual(manifest["version"], "1.6.0")
+                self.assertEqual(manifest["version"], "1.7.0")
                 self.assertEqual(manifest["minSupVersion"], "19.3.0")
                 self.assertEqual(manifest["permissions"], [])
                 self.assertEqual(manifest["name"], "Medication Log")
@@ -261,6 +261,93 @@ class PluginTest(unittest.TestCase):
         expect(reopened.locator("html")).to_have_attribute("lang", "de-DE")
         expect(reopened.get_by_role("combobox", name="Sprache")).to_have_value("de")
         self.assertEqual(self.records(reopened), before)
+
+    def test_favorites_reorder_persist_and_only_select(self):
+        page = self.open_plugin()
+        for name in ("Fiktiv A", "Fiktiv B", "Fiktiv C"):
+            self.setup_template(page, name, unit="tab")
+        self.view(page, "Erfassen")
+        page.locator("#quick-template").select_option(label="Fiktiv B · tab")
+        self.intake(page, "7")
+        original = self.records(page)
+        self.view(page, "Vorlagen")
+        for name in ("Fiktiv B", "Fiktiv C"):
+            page.locator("#templates > li").filter(has_text=name).get_by_role(
+                "button", name="An Favoriten anheften").click()
+        page.locator("#templates > li").filter(has_text="Fiktiv C").get_by_role(
+            "button", name="Nach oben").click()
+        self.view(page, "Erfassen")
+        picks = page.locator("#favorite-choices > button")
+        expect(picks).to_have_text(["Fiktiv C · tab", "Fiktiv B · tab"])
+        expect(page.locator("#quick-template option")).to_have_text(
+            ["Vorlage wählen", "Fiktiv C · tab", "Fiktiv B · tab", "Fiktiv A · tab"])
+        page.locator("#favorite-choices").get_by_role("button", name="Fiktiv C · tab").click()
+        page.locator("#favorite-choices").get_by_role("button", name="Fiktiv B · tab").click()
+        expect(page.locator("#quick-template option:checked")).to_have_text("Fiktiv B · tab")
+        expect(page.locator("#add-intake [name=amount]")).to_have_value("")
+        self.assertEqual(self.records(page), original)
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        page.reload()
+        expect(picks).to_have_text(["Fiktiv C · tab", "Fiktiv B · tab"])
+        self.view(page, "Vorlagen")
+        page.locator("#templates > li").filter(has_text="Fiktiv C").get_by_role(
+            "button", name="Von Favoriten lösen").click()
+        self.view(page, "Erfassen")
+        expect(page.locator("#quick-template option")).to_have_text(
+            ["Vorlage wählen", "Fiktiv B · tab", "Fiktiv A · tab", "Fiktiv C · tab"])
+        self.assertEqual(self.records(page), original)
+
+    def test_backdate_from_calendar_needs_time_and_cancel_preserves_quick_draft(self):
+        page = self.open_plugin()
+        self.setup_template(page, unit="mg")
+        page.clock.set_fixed_time("2025-10-04T12:00:00Z")
+        self.create_stock(page, qty="30")
+        page.clock.set_fixed_time("2025-10-09T08:53:20Z")
+        self.view(page, "Erfassen")
+        quick = page.locator("#add-intake")
+        quick.locator('[name="amount"]').fill("8")
+        page.locator("#capture-time > summary").click()
+        quick.locator('[name="time"]').fill("08:00")
+        original = self.records(page)
+
+        self.view(page, "Verlauf")
+        expect(page.locator("#backdate-open")).to_be_hidden()
+        page.locator("#calendar-panel > summary").click()
+        page.locator('#calendar [data-day="2025-10-06"]').click()
+        page.get_by_role("button", name="Einnahme für diesen Tag nachtragen").click()
+        form = page.locator("#backdate-form")
+        expect(form.locator('[name="date"]')).to_have_value("2025-10-06")
+        expect(form.locator('[name="time"]')).to_have_value("")
+        form.locator('[name="amount"]').fill("2")
+        form.get_by_role("button", name="Eintrag speichern").click()
+        expect(page.locator("#backdate-dialog")).to_be_visible()
+        self.assertTrue(form.locator('[name="time"]').evaluate("input => input.validity.valueMissing"))
+        self.assertEqual(self.records(page), original)
+        form.locator('[name="time"]').fill("00:15")
+        form.get_by_role("button", name="Abbrechen").click()
+        self.assertEqual(self.records(page), original)
+        self.view(page, "Erfassen")
+        expect(quick.locator('[name="amount"]')).to_have_value("8")
+        expect(quick.locator('[name="time"]')).to_have_value("08:00")
+        expect(quick.locator('[name="date"]')).to_have_value("2025-10-09")
+
+        self.view(page, "Verlauf")
+        page.get_by_role("button", name="Einnahme für diesen Tag nachtragen").click()
+        expect(form.locator('[name="time"]')).to_have_value("")
+        expect(form.locator('[name="amount"]')).to_have_value("")
+        form.locator('[name="time"]').fill("00:15")
+        form.locator('[name="amount"]').fill("2")
+        expect(form.locator("#backdate-stock p")).to_contain_text("28 Stück")
+        form.get_by_role("button", name="Eintrag speichern").click()
+        expect(page.locator("#backdate-dialog")).to_be_hidden()
+        expect(page.locator("#day-detail-heading")).to_contain_text("06.10.2025")
+        expect(page.locator("#day-entries time")).to_have_attribute("datetime", "2025-10-05T22:15:00.000Z")
+        record = next(json.loads(data) for key, data in self.records(page) if ":intake:" in key)
+        self.assertEqual(record["value"]["stock"]["qty"], "2")
+        self.assertEqual(len(self.records(page)), len(original) + 1)
+        self.view(page, "Erfassen")
+        expect(quick.locator('[name="amount"]')).to_have_value("8")
+        expect(quick.locator('[name="time"]')).to_have_value("08:00")
 
     def test_quick_entry_two_per_day_blank_amount_edit_and_navigation(self):
         page = self.open_plugin()

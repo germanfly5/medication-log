@@ -42,6 +42,19 @@ SOURCE_FILES = LICENSE_FILES + (
 )
 
 
+def compact_translations(page, catalog, script):
+    """Shorten internal message keys only in the install bundle."""
+    declaration = re.compile(r'^(    )([a-zA-Z]\w*)(: ")', re.MULTILINE)
+    keys = dict.fromkeys(match[2] for match in declaration.finditer(catalog))
+    aliases = {key: f"k{index:x}" for index, key in enumerate(keys)}
+    catalog = declaration.sub(lambda m: m[1] + aliases[m[2]] + m[3], catalog)
+    page = re.sub(r'(data-i18n(?:-label)?=")([a-zA-Z]\w*)(")',
+                  lambda m: m[1] + aliases[m[2]] + m[3], page)
+    script = re.sub(r"(\bt\(')([a-zA-Z]\w*)('\))",
+                    lambda m: m[1] + aliases[m[2]] + m[3], script)
+    return page, catalog + "\n" + script
+
+
 def inline_html():
     page = (PLUGIN / "index.html").read_text(encoding="utf-8")
     css = (PLUGIN / "style.css").read_text(encoding="utf-8")
@@ -50,8 +63,9 @@ def inline_html():
     css = re.sub(r"\s*([{};])\s*", r"\1", css).strip()
     model = (PLUGIN / "model.mjs").read_text(encoding="utf-8")
     model = model.removeprefix("import { locale, t } from './i18n.mjs';\n")
-    scripts = ("i18n.mjs", "pdf.mjs", "stock-ui.js", "export-ui.js", "app.js")
+    scripts = ("pdf.mjs", "stock-ui.js", "export-ui.js", "app.js")
     script = model + "\n" + "\n".join((PLUGIN / name).read_text(encoding="utf-8") for name in scripts)
+    page, script = compact_translations(page, (PLUGIN / "i18n.mjs").read_text(encoding="utf-8"), script)
     terser = PROJECT / "node_modules" / "terser" / "bin" / "terser"
     if not terser.is_file():
         raise SystemExit("Run npm ci --ignore-scripts before building.")

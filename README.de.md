@@ -7,7 +7,9 @@ Halte Medikamenteneinnahmen und auf Wunsch deinen Tablettenbestand direkt in Sup
 ## Was das Plugin kann
 
 - Einnahmen per Vorlage erfassen, den letzten Eintrag sehen und Einträge ändern, löschen oder rückgängig machen.
-- Im Kalender nachschauen, Einnahmenotizen im Verlauf hinzufügen oder bearbeiten und Wochen- oder Monatssummen vergleichen.
+- Lieblingsvorlagen für die Schnellerfassung anheften und sortieren, separat pro App-Profil.
+- Im Kalender nachschauen, Einnahmen für einen gewählten Tag nachtragen und Notizen im Verlauf bearbeiten.
+- Wochen- oder Monatssummen vergleichen.
 - Im Verlauf ein selbst geschätztes Wirkfenster anzeigen, aus der Vorlage übernommen oder pro Eintrag eingestellt. Es gibt nicht an, wann du die nächste Dosis nehmen kannst.
 - Tabletten nach Stärke verwalten. Bestände bearbeiten, entfernen, auffüllen oder nachzählen und Hinweise bei niedrigem Bestand einstellen.
 - Nach Medikament und Zeitraum filtern: Vorschau auf Android, PDF auf unterstützten Desktop-Apps.
@@ -15,7 +17,7 @@ Halte Medikamenteneinnahmen und auf Wunsch deinen Tablettenbestand direkt in Sup
 
 ## Installation
 
-1. Lade die [Installations-ZIP](../../releases/latest) herunter.
+1. Lade `medication-log-<version>.zip` aus dem [neuesten Release](../../releases/latest) herunter, nicht das Quellarchiv.
 2. Öffne auf jedem Gerät **Einstellungen → Plugins**, installiere die ZIP ohne Entpacken und aktiviere Medication Log.
 
 Beim Update zuerst synchronisieren. Installiere v1.6.0 oder neuer auf allen synchronisierten Geräten über die bestehende Version, bevor du ein Wirkfenster speicherst. Ältere Versionen können Datensätze mit Wirkfenster nicht lesen.

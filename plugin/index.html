@@ -40,6 +40,10 @@
       </aside>
       <form id="add-intake">
         <fieldset id="quick-fields" disabled>
+          <div id="quick-favorites" hidden>
+            <p id="favorite-label" data-i18n="favorites"></p>
+            <div id="favorite-choices" class="actions" role="group" aria-labelledby="favorite-label"></div>
+          </div>
           <div class="capture-fields">
             <label><span data-i18n="template">Template</span>
               <select id="quick-template" name="template" required></select>
@@ -101,6 +105,7 @@
         <p id="calendar-key" data-i18n="calendarKey">Small numbers show entries. ! marks unresolved conflicts.</p>
       </details>
       <h3 id="day-detail-heading" tabindex="-1"></h3>
+      <p><button type="button" id="backdate-open" data-i18n="backdate" hidden></button></p>
       <p id="day-status" role="status" aria-atomic="true"></p>
       <ul id="day-entries" data-i18n-label="entriesOnDay" aria-label="Intakes on the selected day" class="cards"></ul>
     </section>
@@ -214,6 +219,26 @@
     </label>
   </template>
 
+  <dialog id="backdate-dialog" aria-labelledby="backdate-heading">
+    <form id="backdate-form">
+      <h2 id="backdate-heading" data-i18n="backdate"></h2>
+      <fieldset id="backdate-fields">
+        <div class="fields">
+          <label><span data-i18n="template"></span><select name="template" required></select></label>
+          <label><span data-i18n="amount"></span> <span id="backdate-unit"></span>
+            <input name="amount" inputmode="decimal" maxlength="65" autocomplete="off" required>
+          </label>
+        </div>
+        <div id="backdate-clock"></div>
+        <div id="backdate-stock" hidden></div>
+      </fieldset>
+      <p id="backdate-error" class="error" role="alert"></p>
+      <div class="actions">
+        <button type="button" id="backdate-cancel" data-close-dialog data-i18n="cancel"></button>
+        <button type="submit" id="backdate-save" class="primary" data-i18n="saveEntry"></button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="effect-dialog" aria-labelledby="effect-title">
     <form id="effect-form">
       <h2 id="effect-title" data-i18n="effectWindow"></h2>
