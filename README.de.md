@@ -8,6 +8,7 @@ Halte Medikamenteneinnahmen und auf Wunsch deinen Tablettenbestand direkt in Sup
 
 - Einnahmen per Vorlage erfassen, den letzten Eintrag sehen und Einträge ändern, löschen oder rückgängig machen.
 - Im Kalender nachschauen, Einnahmenotizen im Verlauf hinzufügen oder bearbeiten und Wochen- oder Monatssummen vergleichen.
+- Im Verlauf ein selbst geschätztes Wirkfenster anzeigen, aus der Vorlage übernommen oder pro Eintrag eingestellt. Es gibt nicht an, wann du die nächste Dosis nehmen kannst.
 - Tabletten nach Stärke verwalten. Bestände bearbeiten, entfernen, auffüllen oder nachzählen und Hinweise bei niedrigem Bestand einstellen.
 - Nach Medikament und Zeitraum filtern: Vorschau auf Android, PDF auf unterstützten Desktop-Apps.
 - Im Plugin zwischen Englisch (Standard) und Deutsch wechseln.
@@ -17,7 +18,7 @@ Halte Medikamenteneinnahmen und auf Wunsch deinen Tablettenbestand direkt in Sup
 1. Lade die [Installations-ZIP](../../releases/latest) herunter.
 2. Öffne auf jedem Gerät **Einstellungen → Plugins**, installiere die ZIP ohne Entpacken und aktiviere Medication Log.
 
-Beim Update auf 1.5.0 zuerst synchronisieren und auf allen Geräten über die bestehende Version installieren, bevor du die neuen Funktionen nutzt. Ältere Versionen können die neuen Datensätze nicht lesen.
+Beim Update zuerst synchronisieren. Installiere v1.6.0 oder neuer auf allen synchronisierten Geräten über die bestehende Version, bevor du ein Wirkfenster speicherst. Ältere Versionen können Datensätze mit Wirkfenster nicht lesen.
 
 ## Screenshots
 
@@ -29,7 +30,7 @@ Beide Ansichten zeigen fiktive Testdaten.
 
 ## Datenschutz
 
-Das Plugin nutzt die Sync-Einstellungen von Super Productivity. Es hat keinen eigenen Server und keine Telemetrie. Einnahmenotizen werden mit deinen übrigen Plugin-Daten synchronisiert, aber nicht exportiert. PDFs sind lokale, unverschlüsselte Dateien. Gelöschte Einträge und Notizen können in früheren Versionen der Einträge oder in Sicherungen bleiben. Das Plugin protokolliert und gibt keine Dosierungsempfehlungen.
+Das Plugin nutzt die Sync-Einstellungen von Super Productivity. Es hat keinen eigenen Server und keine Telemetrie. Einnahmenotizen und geschätzte Wirkfenster werden mit deinen übrigen Plugin-Daten synchronisiert, aber nicht exportiert. PDFs sind lokale, unverschlüsselte Dateien. Gelöschte Einträge und Notizen können in früheren Versionen der Einträge oder in Sicherungen bleiben. Das Plugin protokolliert und gibt keine Dosierungsempfehlungen.
 
 Das ursprüngliche Plugin wurde von [germanfly5](https://github.com/germanfly5) entwickelt. Lizenz: [Apache 2.0](LICENSE). Siehe auch [NOTICE](NOTICE) und [Drittlizenzen](THIRD_PARTY_NOTICES.md).
 

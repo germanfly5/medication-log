@@ -214,6 +214,21 @@
     </label>
   </template>
 
+  <dialog id="effect-dialog" aria-labelledby="effect-title">
+    <form id="effect-form">
+      <h2 id="effect-title" data-i18n="effectWindow"></h2>
+      <p data-i18n="effectHelp"></p>
+      <div class="fields">
+        <label><span data-i18n="effectDelay"></span><input name="delay" inputmode="numeric" maxlength="6"></label>
+        <label><span data-i18n="effectDuration"></span><input name="duration" inputmode="numeric" maxlength="6"></label>
+      </div>
+      <p id="effect-error" class="error" role="alert"></p>
+      <div class="actions">
+        <button type="button" data-close-dialog data-i18n="cancel"></button>
+        <button type="submit" class="primary" data-i18n="saveChanges"></button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="note-dialog" aria-labelledby="note-heading">
     <form id="note-form">
       <h2 id="note-heading" data-i18n="editNote"></h2>

@@ -13,7 +13,7 @@ from zipfile import ZipFile
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-ZIP = "medication-log-1.5.0.zip"
+ZIP = "medication-log-1.6.0.zip"
 URL = "http://127.0.0.1:18731/index.html"
 HOST_URL = "http://127.0.0.1:18731/host.html"
 DATE = "2025-01-02"
@@ -151,7 +151,7 @@ class PluginTest(unittest.TestCase):
     def load(self, page, records=None):
         if records is not None:
             page.evaluate("records => testHost.apply(records)", records)
-        page.get_by_role("button", name="Daten neu laden").click()
+        page.locator("#reload").click()
         expect(page.locator("#reload")).to_be_enabled()
 
     def day(self, page, date=DATE):
@@ -175,7 +175,7 @@ class PluginTest(unittest.TestCase):
                 self.assertEqual(manifest["id"], "einnahmeprotokoll")
                 self.assertEqual(manifest["icon"], "icon.svg")
                 self.assertEqual(archive.read(manifest["icon"]), (ROOT / "plugin/icon.svg").read_bytes())
-                self.assertEqual(manifest["version"], "1.5.0")
+                self.assertEqual(manifest["version"], "1.6.0")
                 self.assertEqual(manifest["minSupVersion"], "19.3.0")
                 self.assertEqual(manifest["permissions"], [])
                 self.assertEqual(manifest["name"], "Medication Log")
@@ -799,6 +799,75 @@ class PluginTest(unittest.TestCase):
         expect(a.locator("#conflicts-section")).to_be_hidden()
         self.view(a, "Vorlagen")
         expect(a.locator("#stock-list")).to_contain_text("23 Stück")
+
+    def test_effect_template_snapshots_history_edits_sync_and_pdf(self):
+        page = self.open_plugin()
+        self.setup_template(page, name="Fiktiv Fenster")
+        self.intake(page, "1")
+        self.day(page)
+        expect(page.locator("#day-entries")).not_to_contain_text("Geschätztes Wirkfenster")
+        dialog = page.locator("#effect-form")
+
+        def configure(scope, delay, duration):
+            scope.get_by_role("button", name="Wirkfenster bearbeiten").click()
+            dialog.locator('[name="delay"]').fill(delay)
+            dialog.locator('[name="duration"]').fill(duration)
+            dialog.get_by_role("button", name="Änderung speichern").click()
+            expect(page.locator("#effect-dialog")).to_be_hidden()
+
+        self.view(page, "Vorlagen")
+        templates = page.locator("#templates")
+        templates.get_by_role("button", name="Wirkfenster bearbeiten").click()
+        dialog.locator('[name="delay"]').fill("-1")
+        dialog.locator('[name="duration"]').fill("40")
+        dialog.get_by_role("button", name="Änderung speichern").click()
+        expect(dialog.locator("#effect-error")).to_contain_text("ganzen Minuten")
+        dialog.get_by_role("button", name="Abbrechen").click()
+
+        configure(templates, "20", "40")
+        self.intake(page, "2", time="23:50")
+        expect(page.locator("#capture input[name=delay]")).to_have_count(0)
+        self.view(page, "Vorlagen")
+        configure(templates, "5", "10")
+        self.intake(page, "3")
+        self.view(page, "Vorlagen")
+        configure(templates, "", "")
+        self.intake(page, "4")
+        self.day(page)
+        cards = page.locator("#day-entries > li")
+        card = lambda amount: cards.filter(has_text=amount + " Testeinheiten")
+        expect(card("1")).not_to_contain_text("Geschätztes Wirkfenster")
+        expect(card("2")).to_contain_text("03.01.2025 · 00:10 – 03.01.2025 · 00:50")
+        expect(card("3")).to_contain_text("12:09 – 12:19")
+        expect(card("4")).not_to_contain_text("Geschätztes Wirkfenster")
+        self.correct(page, "2", time="22:00", current_amount="2 Testeinheiten")
+        expect(card("2")).to_contain_text("22:20 – 23:00")
+        configure(card("1"), "0", "15")
+        expect(card("1")).to_contain_text("12:04 – 12:19")
+        configure(card("1"), "10", "20")
+        expect(card("1")).to_contain_text("12:14 – 12:34")
+        configure(card("1"), "", "")
+        expect(card("1")).not_to_contain_text("Geschätztes Wirkfenster")
+
+        other = self.open_plugin(german=False)
+        self.load(other, self.records(page))
+        other.get_by_role("button", name="History", exact=True).click()
+        other.get_by_label("Show date").fill(DATE)
+        expect(other.locator("#day-entries")).to_contain_text("Estimated effect window")
+        expect(other.locator("#day-entries")).to_contain_text("Based on your inputs")
+        self.assertTrue(other.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        other.get_by_role("button", name="Export", exact=True).click()
+        other.get_by_label("From", exact=True).fill(DATE)
+        other.get_by_label("Through (inclusive)").fill(DATE)
+        other.get_by_role("checkbox", name="Fiktiv Fenster · Testeinheiten").check()
+        other.get_by_role("button", name="Create PDF").click()
+        with other.expect_download() as download:
+            other.get_by_role("link", name="Save PDF").click()
+        output = subprocess.check_output(["pdftotext", str(download.value.path()), "-"], text=True)
+        self.assertIn("Fiktiv Fenster", output)
+        self.assertNotIn("Estimated effect window", output)
+        self.assertNotIn("22:20", output)
+        expect(other.locator("#print-report")).not_to_contain_text("22:20")
 
     def test_history_note_sync_edit_remove_and_no_export_leak(self):
         page = self.open_plugin()

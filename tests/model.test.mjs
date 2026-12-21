@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  decimal, localClock, timeChoices, validDay, dayShift, makeSnapshot, revisionKey, decodeRevision,
+  decimal, localClock, timeChoices, readEffectWindow, effectTimes, validDay, dayShift, makeSnapshot, revisionKey, decodeRevision,
   calendarDays, comparisonRanges, shiftPeriod, dailyActivity, summarizePeriods, deletionValue, comparableRanges, exportEntries, exportTemplates,
 } from '../plugin/model.mjs';
 
@@ -249,4 +249,46 @@ test('export uses inclusive dates, explicit IDs, archived history, and excludes 
   assert.equal(exportEntries(conflicted, new Set([id(50)]), '2025-01-05', '2025-01-08').conflicts, 1);
   assert.equal(exportEntries(conflicted, new Set([id(51)]), '2025-01-05', '2025-01-08').conflicts, 0);
   assert.throws(() => exportEntries({ ...snapshot, unreadable: 1 }, new Set([id(50)]), '2025-01-05','2025-01-08'));
+});
+
+
+test('Effect estimates use elapsed minutes over midnight and both DST transitions', () => {
+  const window = readEffectWindow(' 20 ', '40');
+  assert.deepEqual(window, { delay: 20, duration: 40 });
+  assert.equal(readEffectWindow('', ''), undefined);
+  for (const [delay, duration] of [['', '10'], ['-1', '5'], ['0', '0'], ['5', '1.5'], ['1e1', '5'], ['0', '525601']]) {
+    assert.throws(() => readEffectWindow(delay, duration));
+  }
+  const berlin = (date, time) => timeChoices(date, time, 'Europe/Berlin')[0];
+  const summary = (when, effect) => effectTimes(when, effect).map(({ date, time, offsetSeconds }) => [date, time, offsetSeconds]);
+  assert.deepEqual(summary(berlin('2025-01-02', '23:50'), window), [
+    ['2025-01-03', '00:10', 3600], ['2025-01-03', '00:50', 3600],
+  ]);
+  assert.deepEqual(summary(berlin('2025-03-30', '01:50'), { delay: 5, duration: 20 }), [
+    ['2025-03-30', '01:55', 3600], ['2025-03-30', '03:15', 7200],
+  ]);
+  assert.deepEqual(summary(berlin('2025-10-26', '02:50'), { delay: 0, duration: 20 }), [
+    ['2025-10-26', '02:50', 7200], ['2025-10-26', '02:10', 3600],
+  ]);
+});
+
+test('Effect revisions preserve legacy records, validate the payload and keep it out of export rows', () => {
+  const old = rev(61);
+  const value = { ...old.value, effectWindow: { delay: 0, duration: 60 } };
+  const newer = { ...rev(62, [61], value), schema: 4 };
+  const template = { ...rev(63), schema: 4, type: 'template', entityId: old.value.templateId,
+    value: { name: 'Fiktiv A', unit: old.value.unit, hidden: false, effectWindow: value.effectWindow } };
+  for (const record of [old, newer, template]) {
+    assert.deepEqual(decodeRevision(revisionKey(record), JSON.stringify(record)), record);
+  }
+  for (const record of [
+    { ...newer, schema: 1 },
+    { ...newer, value: { ...value, effectWindow: { delay: 0, duration: -1 } } },
+    { ...newer, value: { ...deletionValue(value), effectWindow: value.effectWindow } },
+  ]) {
+    assert.equal(decodeRevision(revisionKey(record), JSON.stringify(record)), null);
+  }
+  const snapshot = makeSnapshot([newer, old, template]);
+  const report = exportEntries(snapshot, new Set([old.value.templateId]), '2025-01-02', '2025-01-02');
+  assert.deepEqual(report.rows, [old.value]);
 });

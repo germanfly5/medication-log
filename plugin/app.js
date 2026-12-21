@@ -253,13 +253,59 @@ function renderDay() {
     const actions = element('div', undefined, 'actions');
     actions.append(button(t('edit'), () => openEditor(graph, revisionId)),
       button(t('delete'), () => confirmDeletion(graph.heads[0])));
-    if (value.note) card.append(head, timeLine, intakeNote(value.note));
-    else card.append(head, timeLine);
+    card.append(head, timeLine);
+    if (value.effectWindow) card.append(effectSummary(value));
+    if (value.note) card.append(intakeNote(value.note));
     actions.append(button(value.note ? t('editNote') : t('addNote'), () => openNote(graph.heads[0])));
+    actions.append(button(t('editEffect'), () => openEffect(graph.heads[0])));
     card.append(actions, history(graph));
     return card;
   }));
 }
+
+function effectSummary({ when, effectWindow }) {
+  const wrapper = element('p');
+  const [start, end] = effectTimes(when, effectWindow);
+  const showDates = start.date !== when.date || end.date !== when.date;
+  const showOffsets = start.offsetSeconds !== when.offsetSeconds || end.offsetSeconds !== when.offsetSeconds;
+  const label = ({ date, time, offsetSeconds }) =>
+    (showDates ? (validDay(date) ? shownDate(date) : date) + ' · ' : '') + time +
+    (showOffsets ? ' (' + offsetLabel(offsetSeconds) + ')' : '');
+  wrapper.append(element('strong', t('effectWindow')), ' · ' +
+    label(start) + ' – ' + label(end) + ' · ' + t('ownEstimate'));
+  return wrapper;
+}
+
+const effectDialog = byId('effect-dialog');
+const effectForm = byId('effect-form');
+let editingEffect;
+
+function openEffect(revision) {
+  if (!writable()) return;
+  editingEffect = revision;
+  effectForm.elements.delay.value = revision.value.effectWindow?.delay ?? '';
+  effectForm.elements.duration.value = revision.value.effectWindow?.duration ?? '';
+  byId('effect-error').textContent = '';
+  effectDialog.showModal();
+}
+
+effectForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  mutate('effect-error', async () => {
+    const { type, entityId, revisionId } = editingEffect;
+    const { delay, duration } = effectForm.elements;
+    const window = readEffectWindow(delay.value, duration.value);
+    const [base] = await currentHeads(type, entityId, [revisionId]);
+    const existing = base.value.effectWindow;
+    if (window?.delay !== existing?.delay || window?.duration !== existing?.duration) {
+      const value = { ...base.value };
+      if (window) value.effectWindow = window;
+      else delete value.effectWindow;
+      await saveRevision(newRevision(type, entityId, [revisionId], value));
+    }
+    effectDialog.close();
+  });
+});
 
 function intakeNote(note) {
   const wrapper = element('div');
@@ -434,6 +480,11 @@ function renderTemplates() {
             ...current.value, hidden: !current.value.hidden,
           }));
         })));
+    if (head.value.effectWindow) {
+      const { delay, duration } = head.value.effectWindow;
+      card.append(element('p', t('effectDelay') + ': ' + delay + ' · ' + t('effectDuration') + ': ' + duration));
+    }
+    actions.append(button(t('editEffect'), () => openEffect(head)));
     card.append(actions, history(graph));
     return card;
   }));
@@ -463,6 +514,11 @@ function renderConflicts() {
           });
         })));
       if (head.value.note) variant.insertBefore(intakeNote(head.value.note), variant.lastChild);
+      if (head.value.effectWindow) {
+        const { delay, duration } = head.value.effectWindow;
+        variant.insertBefore(type === 'intake' ? effectSummary(head.value) :
+          element('p', t('effectDelay') + ': ' + delay + ' · ' + t('effectDuration') + ': ' + duration), variant.lastChild);
+      }
       variants.append(variant);
     }
     card.append(variants, history(graph));
@@ -726,9 +782,10 @@ quickForm.addEventListener('submit', (event) => {
     const [head] = await currentHeads('template', chosen.id, [chosen.heads[0].revisionId]);
     verifyAllocation(panel, input, stock);
     if (head.value.hidden) throw new Error(t('templateArchived'));
-    const { name, unit } = head.value;
+    const { name, unit, effectWindow } = head.value;
     await saveRevision(newRevision('intake', randomId(), [], {
       templateId: chosen.id, name, unit, amount, when, ...(stock && { stock }),
+      ...(effectWindow && { effectWindow: { ...effectWindow } }),
     }), () => {
       quickForm.elements.amount.value = '';
       configureAllocation(panel, input);

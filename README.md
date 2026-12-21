@@ -8,6 +8,7 @@ Log medication and, if you like, keep track of your tablet stock in Super Produc
 
 - Log an intake from a template, see your last entry, and edit, delete or undo entries.
 - Browse your calendar, add or edit intake notes in History, and compare weekly or monthly totals.
+- See a self-estimated effect window in History, based on a template or set per entry. It does not indicate when to take another dose.
 - Track tablet stock by strength. Edit or remove stock entries, restock, recount, and set low-stock alerts.
 - Filter by medication and date: preview on Android, save a PDF on supported desktops.
 - Switch between English (default) and Deutsch in the plugin.
@@ -17,7 +18,7 @@ Log medication and, if you like, keep track of your tablet stock in Super Produc
 1. Download the [install ZIP](../../releases/latest).
 2. On each device, open **Settings → Plugins**, install the ZIP as-is and enable Medication Log.
 
-Updating to 1.5.0? Sync first, then install over the existing plugin on all devices before using the new features. Older versions can’t read the new records.
+Updating? Sync first, then install v1.6.0 or later over the existing plugin on every synced device before saving an effect window. Older versions can’t read records that contain one.
 
 ## Screenshots
 
@@ -29,7 +30,7 @@ Both views use fictional demo data.
 
 ## Privacy
 
-The plugin uses your Super Productivity sync settings. It has no backend or telemetry. Intake notes sync with your other plugin data but are not included in exports. PDFs are unencrypted local files. Deleted entries and notes can remain in revision history or backups. The plugin logs entries; it doesn’t give dosing advice.
+The plugin uses your Super Productivity sync settings. It has no backend or telemetry. Intake notes and estimated effect windows sync with your other plugin data but are not included in exports. PDFs are unencrypted local files. Deleted entries and notes can remain in revision history or backups. The plugin logs entries; it doesn’t give dosing advice.
 
 Original plugin developed by [germanfly5](https://github.com/germanfly5). Licensed under [Apache 2.0](LICENSE); see [NOTICE](NOTICE) and [third-party notices](THIRD_PARTY_NOTICES.md).
 

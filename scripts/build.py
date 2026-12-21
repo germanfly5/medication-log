@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import re
 import subprocess
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile, ZipInfo
@@ -44,6 +45,9 @@ SOURCE_FILES = LICENSE_FILES + (
 def inline_html():
     page = (PLUGIN / "index.html").read_text(encoding="utf-8")
     css = (PLUGIN / "style.css").read_text(encoding="utf-8")
+    # Compact indentation in the bundled markup and CSS to keep the host's size limit.
+    page = "\n".join(line.lstrip() for line in page.splitlines() if line.strip())
+    css = re.sub(r"\s*([{};])\s*", r"\1", css).strip()
     model = (PLUGIN / "model.mjs").read_text(encoding="utf-8")
     model = model.removeprefix("import { locale, t } from './i18n.mjs';\n")
     scripts = ("i18n.mjs", "pdf.mjs", "stock-ui.js", "export-ui.js", "app.js")
@@ -51,14 +55,14 @@ def inline_html():
     terser = PROJECT / "node_modules" / "terser" / "bin" / "terser"
     if not terser.is_file():
         raise SystemExit("Run npm ci --ignore-scripts before building.")
-    script = subprocess.run(["node", str(terser), "--module", "--compress", "--mangle"], input=script,
+    script = subprocess.run(["node", str(terser), "--module", "--compress", "passes=2", "--mangle"], input=script,
                             capture_output=True, encoding="utf-8", check=True).stdout
     if "</script" in script.casefold() or "</style" in css.casefold():
         raise ValueError("inline code contains a closing HTML tag")
     html = (page.replace("/* BUILD:STYLE */", css)
             .replace("/* BUILD:SCRIPT */", script).encode("utf-8"))
     if len(html) > 100 * 1024:
-        raise ValueError("index.html exceeds the 100 KiB limit in Super Productivity 19.3.0")
+        raise ValueError(f"index.html ({len(html)} bytes) exceeds the 100 KiB host limit")
     return html
 
 

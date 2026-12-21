@@ -147,7 +147,10 @@ export function exportEntries(snapshot, selected, start, end) {
       value.when.date >= start && value.when.date <= end);
     if (!matches.length) continue;
     if (heads.length > 1) conflicts++;
-    else if (!matches[0].value.deleted) rows.push(matches[0].value);
+    else if (!matches[0].value.deleted) {
+      const { effectWindow, ...row } = matches[0].value;
+      rows.push(row);
+    }
   }
   rows.sort((a, b) => Date.parse(a.when.instant) - Date.parse(b.when.instant) ||
     a.name.localeCompare(b.name, locale()));
@@ -279,8 +282,38 @@ export function revisionKey({ type, entityId, revisionId }) {
   return PREFIX + type + ':' + entityId + ':' + revisionId;
 }
 
+const MAX_EFFECT_MINUTES = 525600;
+const validMinutes = (value, min) => Number.isSafeInteger(value) && value >= min && value <= MAX_EFFECT_MINUTES;
+
+function validEffectWindow(value) {
+  return value && validMinutes(value.delay, 0) && validMinutes(value.duration, 1);
+}
+
+export function readEffectWindow(delay, duration) {
+  if (!delay.trim() && !duration.trim()) return undefined;
+  const window = { delay: Number(delay), duration: Number(duration) };
+  if (!/^\d+$/.test(delay.trim()) || !/^\d+$/.test(duration.trim()) || !validEffectWindow(window)) {
+    throw new Error(t('invalidEffect'));
+  }
+  return window;
+}
+
+export function effectTimes(when, { delay, duration }) {
+  const instant = Date.parse(when.instant);
+  return [delay, delay + duration].map((minutes) => {
+    const point = instant + minutes * 60000;
+    try {
+      return localClock(new Date(point), when.zone);
+    } catch {
+      // An imported zone may be unavailable in this device's time-zone data.
+      return { ...localClock(new Date(point + when.offsetSeconds * 1000), 'UTC'), offsetSeconds: when.offsetSeconds };
+    }
+  });
+}
+
 function revisionSchema(type, value) {
   if (type === 'stock') return ['edit', 'reconfigure', 'archive'].includes(value?.kind) ? 3 : 2;
+  if (value?.effectWindow !== undefined) return 4;
   if (type === 'intake' && value?.note !== undefined) return 3;
   return value?.stock ? 2 : 1;
 }
@@ -317,6 +350,7 @@ export function decodeRevision(key, data) {
         typeof value.unit !== 'string' || cleanText(value.unit, 32) !== value.unit) {
       return null;
     }
+    if (value.effectWindow !== undefined && !validEffectWindow(value.effectWindow)) return null;
     if (rev.type === 'template') {
       return typeof value.hidden === 'boolean' ? rev : null;
     }
@@ -325,7 +359,8 @@ export function decodeRevision(key, data) {
     if (value.note !== undefined && (!rev.parents.length || typeof value.note !== 'string' ||
         noteText(value.note) !== value.note || !value.note)) return null;
     if (value.deleted === true) {
-      return rev.parents.length && !value.stock && value.note === undefined && !Object.hasOwn(value, 'amount') ? rev : null;
+      return rev.parents.length && !value.stock && value.note === undefined &&
+        value.effectWindow === undefined && !Object.hasOwn(value, 'amount') ? rev : null;
     }
     return value.deleted === undefined && typeof value.amount === 'string' &&
       decimal(value.amount) === value.amount ? rev : null;

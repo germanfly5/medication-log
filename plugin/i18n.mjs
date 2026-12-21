@@ -1,5 +1,12 @@
 const messages = {
   en: {
+    effectWindow: "Estimated effect window",
+    editEffect: "Edit effect window",
+    effectDelay: "Minutes until estimated start",
+    effectDuration: "Duration from estimated start (minutes)",
+    effectHelp: "Optional estimate from your own values. Leave both fields empty and save to remove it. Template changes apply only to new entries. Use 1.6.0 or later on every syncing device.",
+    ownEstimate: "Based on your inputs",
+    invalidEffect: "Enter both values in whole minutes. Delay: 0–525600. Duration: 1–525600.",
     note: "Note",
     addNote: "Add note",
     editNote: "Edit note",
@@ -245,6 +252,13 @@ const messages = {
     languageNotSaved: "The language preference could not be saved on this device."
   },
   de: {
+    effectWindow: "Geschätztes Wirkfenster",
+    editEffect: "Wirkfenster bearbeiten",
+    effectDelay: "Minuten bis zum geschätzten Beginn",
+    effectDuration: "Dauer ab geschätztem Beginn (Minuten)",
+    effectHelp: "Optionale Schätzung aus deinen Eingaben. Zum Entfernen beide Felder leeren und speichern. Vorlagenänderungen gelten nur für neue Einträge. Auf allen synchronisierenden Geräten ist mindestens 1.6.0 nötig.",
+    ownEstimate: "Aus deinen Eingaben berechnet",
+    invalidEffect: "Gib beide Werte in ganzen Minuten ein. Beginn nach 0–525600, Dauer 1–525600.",
     note: "Notiz",
     addNote: "Notiz hinzufügen",
     editNote: "Notiz bearbeiten",
