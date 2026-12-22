@@ -1,5 +1,9 @@
 const messages = {
   en: {
+    historyView: "History view",
+    historyDetailed: "Detailed",
+    historyCompact: "Compact",
+    resolveInDetail: "Resolve in detailed view",
     favorites: "Favorites",
     pinFavorite: "Pin to favorites",
     unpinFavorite: "Unpin from favorites",
@@ -258,6 +262,10 @@ const messages = {
     languageNotSaved: "The language preference could not be saved on this device."
   },
   de: {
+    historyView: "Verlaufsansicht",
+    historyDetailed: "Detailliert",
+    historyCompact: "Kompakt",
+    resolveInDetail: "In der Detailansicht auflösen",
     favorites: "Favoriten",
     pinFavorite: "An Favoriten anheften",
     unpinFavorite: "Von Favoriten lösen",

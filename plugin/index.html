@@ -73,10 +73,15 @@
 
     <div id="journal" hidden>
     <section id="conflicts-section" aria-labelledby="conflicts-heading" hidden>
-      <h2 id="conflicts-heading" data-i18n="conflicts">Unresolved conflicts</h2>
+      <h2 id="conflicts-heading" tabindex="-1" data-i18n="conflicts">Unresolved conflicts</h2>
       <p data-i18n="resolveHelp">Choose one version per conflict. Other versions stay in the history.</p>
       <ul id="conflicts" class="cards"></ul>
     </section>
+
+    <div id="compact-conflicts" class="actions" hidden>
+      <p id="compact-conflict-count" role="status"></p>
+      <button id="compact-resolve" type="button" data-i18n="resolveInDetail"></button>
+    </div>
 
     <section aria-labelledby="day-heading">
       <h2 id="day-heading" data-i18n="dailyLog">Daily log</h2>
@@ -107,6 +112,14 @@
       <h3 id="day-detail-heading" tabindex="-1"></h3>
       <p><button type="button" id="backdate-open" data-i18n="backdate" hidden></button></p>
       <p id="day-status" role="status" aria-atomic="true"></p>
+      <div class="actions" role="group" data-i18n-label="historyView">
+        <button id="history-detailed" type="button" aria-pressed="true" aria-controls="day-entries" data-i18n="historyDetailed"></button>
+        <button id="history-compact" type="button" aria-pressed="false" aria-controls="compact-history" data-i18n="historyCompact"></button>
+      </div>
+      <div id="compact-history" hidden>
+        <p id="compact-legend"><strong data-i18n="effectWindow"></strong> · <span data-i18n="ownEstimate"></span></p>
+        <ul id="compact-entries" data-i18n-label="entriesOnDay"></ul>
+      </div>
       <ul id="day-entries" data-i18n-label="entriesOnDay" aria-label="Intakes on the selected day" class="cards"></ul>
     </section>
     <details id="deleted-panel" hidden>

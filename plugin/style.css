@@ -194,3 +194,18 @@ dialog { color: var(--ep-ink); background: var(--ep-surface); border-color: var(
   border: 1px solid var(--ep-edge);
   border-radius: .4rem;
 }
+
+#compact-legend { margin-top: .8rem; font-size: .85rem; }
+#compact-entries { list-style: none; padding: 0; margin: 0; }
+#compact-entries > li {
+  display: grid;
+  grid-template-columns: 3.2rem minmax(0, 1fr) fit-content(34%);
+  gap: .1rem .55rem;
+  align-items: baseline;
+  border-top: 1px solid var(--ep-edge);
+  padding-block: .4rem;
+  overflow-wrap: anywhere;
+}
+#compact-entries time { font-variant-numeric: tabular-nums; font-size: .92rem; }
+#compact-entries > li > span:first-of-type { text-align: end; }
+.compact-window { grid-column: 2 / -1; font-size: .85rem; }

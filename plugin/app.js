@@ -315,13 +315,52 @@ function history(graph) {
   return detail;
 }
 
+const historyViewKey = 'einnahmeprotokoll:history-view';
+let compactHistory = false;
+try { compactHistory = localStorage.getItem(historyViewKey) === 'compact'; }
+catch { /* Detailed remains the default when storage is unavailable. */ }
+
+function setHistoryCompact(compact) {
+  if (compact === compactHistory) return;
+  compactHistory = compact;
+  try { localStorage.setItem(historyViewKey, compact ? 'compact' : 'detailed'); }
+  catch { /* Keep the choice for this session when storage is unavailable. */ }
+  renderDay();
+  renderDeleted();
+  renderConflicts();
+}
+
+byId('history-detailed').addEventListener('click', () => setHistoryCompact(false));
+byId('history-compact').addEventListener('click', () => setHistoryCompact(true));
+byId('compact-resolve').addEventListener('click', () => {
+  setHistoryCompact(false);
+  byId('conflicts-heading').focus();
+});
+
+function renderCompactEntries(entries) {
+  byId('compact-legend').hidden = !entries.length;
+  byId('compact-entries').replaceChildren(...entries.map(({ heads: [{ value }] }) => {
+    const row = element('li');
+    const time = element('time', value.when.time);
+    time.dateTime = value.when.instant;
+    row.append(time, element('strong', value.name), element('span', amountLabel(value)),
+      element('span', value.effectWindow ? effectRange(value) : '–', 'compact-window'));
+    return row;
+  }));
+}
+
 function renderDay() {
   const list = byId('day-entries');
   const status = byId('day-status');
+  list.hidden = compactHistory;
+  byId('compact-history').hidden = !compactHistory;
+  byId('history-detailed').setAttribute('aria-pressed', String(!compactHistory));
+  byId('history-compact').setAttribute('aria-pressed', String(compactHistory));
   byId('day-detail-heading').textContent = t('entriesAt') + shownDate(selectedDay);
   byId('backdate-open').hidden = selectedDay >= localClock().date;
   if (!snapshot) {
     list.replaceChildren();
+    renderCompactEntries([]);
     status.textContent = t('dailyUnavailable');
     return;
   }
@@ -333,6 +372,11 @@ function renderDay() {
   status.textContent = (entries.length === 1 ? t('entryPeriod') : entries.length + t('entriesPeriod')) +
     (conflicts ? t('dayHasConflicts') : '') +
     (readySnapshot() ? '' : t('incompleteSuffix'));
+  if (compactHistory) {
+    list.replaceChildren();
+    renderCompactEntries(entries);
+    return;
+  }
   list.replaceChildren(...entries.map((graph) => {
     const { value, revisionId } = graph.heads[0];
     const card = element('li');
@@ -355,16 +399,19 @@ function renderDay() {
   }));
 }
 
-function effectSummary({ when, effectWindow }) {
-  const wrapper = element('p');
+function effectRange({ when, effectWindow }) {
   const [start, end] = effectTimes(when, effectWindow);
   const showDates = start.date !== when.date || end.date !== when.date;
   const showOffsets = start.offsetSeconds !== when.offsetSeconds || end.offsetSeconds !== when.offsetSeconds;
   const label = ({ date, time, offsetSeconds }) =>
     (showDates ? (validDay(date) ? shownDate(date) : date) + ' · ' : '') + time +
     (showOffsets ? ' (' + offsetLabel(offsetSeconds) + ')' : '');
-  wrapper.append(element('strong', t('effectWindow')), ' · ' +
-    label(start) + ' – ' + label(end) + ' · ' + t('ownEstimate'));
+  return label(start) + ' – ' + label(end);
+}
+
+function effectSummary(value) {
+  const wrapper = element('p');
+  wrapper.append(element('strong', t('effectWindow')), ' · ' + effectRange(value) + ' · ' + t('ownEstimate'));
   return wrapper;
 }
 
@@ -441,7 +488,7 @@ function renderDeleted() {
   const deleted = [...(snapshot?.intake.values() ?? [])]
     .filter(({ heads }) => heads.length === 1 && heads[0].value.deleted)
     .sort((a, b) => b.heads[0].revisedAt.localeCompare(a.heads[0].revisedAt));
-  byId('deleted-panel').hidden = !deleted.length;
+  byId('deleted-panel').hidden = compactHistory || !deleted.length;
   byId('deleted-entries').replaceChildren(...deleted.map((graph) => {
     const card = element('li');
     card.append(element('p', valueLabel(graph.heads[0])), history(graph));
@@ -594,9 +641,15 @@ function renderConflicts() {
   const list = byId('conflicts');
   const conflicts = [...(snapshot?.intake.values() ?? []), ...(snapshot?.template.values() ?? [])]
     .filter(({ heads }) => heads.length > 1);
-  byId('conflicts-section').hidden = !conflicts.length;
+  byId('conflicts-section').hidden = compactHistory || !conflicts.length;
+  byId('compact-conflicts').hidden = !compactHistory || !conflicts.length;
+  byId('compact-conflict-count').textContent = t('conflicts') + ' (' + conflicts.length + ')';
   byId('conflict-jump').hidden = !conflicts.length;
   byId('conflict-jump').textContent = t('showConflictsPrefix') + conflicts.length + ')';
+  if (compactHistory) {
+    list.replaceChildren();
+    return;
+  }
   list.replaceChildren(...conflicts.map((graph) => {
     const card = element('li');
     const type = graph.heads[0].type;
