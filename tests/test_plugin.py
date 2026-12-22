@@ -13,7 +13,7 @@ from zipfile import ZipFile
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-ZIP = "medication-log-1.7.1.zip"
+ZIP = "medication-log-1.7.2.zip"
 URL = "http://127.0.0.1:18731/index.html"
 HOST_URL = "http://127.0.0.1:18731/host.html"
 DATE = "2025-01-02"
@@ -175,9 +175,10 @@ class PluginTest(unittest.TestCase):
                 self.assertEqual(manifest["id"], "einnahmeprotokoll")
                 self.assertEqual(manifest["icon"], "icon.svg")
                 self.assertEqual(archive.read(manifest["icon"]), (ROOT / "plugin/icon.svg").read_bytes())
-                self.assertEqual(manifest["version"], "1.7.1")
+                self.assertEqual(manifest["version"], "1.7.2")
                 self.assertEqual(manifest["minSupVersion"], "19.3.0")
                 self.assertEqual(manifest["permissions"], [])
+                self.assertEqual(manifest["dataSharing"], [])
                 self.assertEqual(manifest["name"], "Medication Log")
                 html = archive.read("index.html").decode()
                 for fixture_or_external_asset in ("Fiktiv A", "Einnahmeprotokoll – TEST", "m2:v1:",
