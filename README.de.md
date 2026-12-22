@@ -9,6 +9,7 @@ Halte Medikamenteneinnahmen und auf Wunsch deinen Tablettenbestand direkt in Sup
 - Einnahmen per Vorlage erfassen, den letzten Eintrag sehen und Einträge ändern, löschen oder rückgängig machen.
 - Lieblingsvorlagen für die Schnellerfassung anheften und sortieren, separat pro App-Profil.
 - Im Kalender nachschauen, Einnahmen für einen gewählten Tag nachtragen und Notizen im Verlauf bearbeiten.
+- Zwischen detaillierter und kompakter Verlaufsansicht wechseln; kompakt zeigt Medikament, Dosis, Uhrzeit und geschätztes Wirkfenster.
 - Wochen- oder Monatssummen vergleichen.
 - Im Verlauf ein selbst geschätztes Wirkfenster anzeigen, aus der Vorlage übernommen oder pro Eintrag eingestellt. Es gibt nicht an, wann du die nächste Dosis nehmen kannst.
 - Tabletten nach Stärke verwalten. Bestände bearbeiten, entfernen, auffüllen oder nachzählen und Hinweise bei niedrigem Bestand einstellen.
