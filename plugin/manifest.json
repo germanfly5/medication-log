@@ -1,7 +1,7 @@
 {
   "id": "einnahmeprotokoll",
   "name": "Medication Log",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "description": "Log medication intakes, track stock, compare periods and export selected entries as PDF.",
   "manifestVersion": 1,
   "icon": "icon.svg",
@@ -10,5 +10,6 @@
   "sidePanel": false,
   "uiKit": false,
   "permissions": [],
+  "dataSharing": [],
   "hooks": []
 }
