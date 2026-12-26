@@ -2,7 +2,7 @@ import { locale, t } from './i18n.mjs';
 
 export const PREFIX = 'log:v1:';
 const ID = /^[0-9a-f]{32}$/;
-const REVISION_KEY = /^log:v1:(template|intake|stock):([0-9a-f]{32}):([0-9a-f]{32})$/;
+const REVISION_KEY = /^log:v1:(template|intake|stock|plan):([0-9a-f]{32}(?:-\d{8}-\d{4})?):([0-9a-f]{32})$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const ZONE = /^[A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)*$/;
@@ -143,12 +143,12 @@ export function exportEntries(snapshot, selected, start, end) {
   const rows = [];
   let conflicts = 0;
   for (const { heads } of snapshot.intake.values()) {
-    const matches = heads.filter(({ value }) => selected.has(value.templateId) &&
+    const matches = heads.filter(({ value }) => !value.schedule?.status && selected.has(value.templateId) &&
       value.when.date >= start && value.when.date <= end);
     if (!matches.length) continue;
     if (heads.length > 1) conflicts++;
     else if (!matches[0].value.deleted) {
-      const { effectWindow, ...row } = matches[0].value;
+      const { effectWindow, schedule, ...row } = matches[0].value;
       rows.push(row);
     }
   }
@@ -178,7 +178,7 @@ export function dailyActivity(intakes) {
   const days = new Map();
   for (const { heads } of intakes) {
     if (heads.length === 1 && heads[0].value.deleted) continue;
-    const dates = new Set(heads.map(({ value }) => value.when.date));
+    const dates = new Set(heads.filter(({ value }) => !value.schedule?.status).map(({ value }) => value.when.date));
     for (const date of dates) {
       if (!days.has(date)) days.set(date, { confirmed: 0, conflicts: 0 });
       const day = days.get(date);
@@ -208,7 +208,7 @@ export function summarizePeriods(snapshot, ranges) {
     const { name, templateId, unit } = heads[0].value;
     const key = templateId + ':' + unit;
     for (const [period, { start, end }] of Object.entries(ranges)) {
-      if (!heads.some(({ value }) => value.when.date >= start && value.when.date <= end)) continue;
+      if (!heads.some(({ value }) => !value.schedule?.status && value.when.date >= start && value.when.date <= end)) continue;
       if (!series.has(key)) series.set(key, {
         templateId, unit, name,
         current: { amount: 0n, conflicts: 0 }, previous: { amount: 0n, conflicts: 0 },
@@ -312,6 +312,8 @@ export function effectTimes(when, { delay, duration }) {
 }
 
 function revisionSchema(type, value) {
+  if (type === 'plan') return value?.slots === undefined ? 5 : 6;
+  if (value?.schedule !== undefined) return 5;
   if (type === 'stock') return ['edit', 'reconfigure', 'archive'].includes(value?.kind) ? 3 : 2;
   if (value?.effectWindow !== undefined) return 4;
   if (type === 'intake' && value?.note !== undefined) return 3;
@@ -325,9 +327,9 @@ export function newRevision(type, entityId, parents, value) {
   };
 }
 
-export function deletionValue({ templateId, name, unit, when }) {
+export function deletionValue({ templateId, name, unit, when, schedule }) {
   // Leave out amount so older readers flag the revision as unreadable and block writes.
-  return { templateId, name, unit, when, deleted: true };
+  return { templateId, name, unit, when, deleted: true, ...(schedule && { schedule }) };
 }
 
 function validId(value) {
@@ -338,8 +340,8 @@ export function decodeRevision(key, data) {
   try {
     if (typeof key !== 'string' || !REVISION_KEY.test(key) || typeof data !== 'string') return null;
     const rev = JSON.parse(data);
-    if (!rev || rev.schema !== revisionSchema(rev.type, rev.value) || !validId(rev.entityId) || !validId(rev.revisionId) ||
-        !['template', 'intake', 'stock'].includes(rev.type) || revisionKey(rev) !== key ||
+    if (!rev || rev.schema !== revisionSchema(rev.type, rev.value) || !validEntity(rev) || !validId(rev.revisionId) ||
+        !['template', 'intake', 'stock', 'plan'].includes(rev.type) || revisionKey(rev) !== key ||
         !Array.isArray(rev.parents) || new Set(rev.parents).size !== rev.parents.length ||
         !rev.parents.every((id) => validId(id) && id !== rev.revisionId) || !iso(rev.revisedAt)) {
       return null;
@@ -350,6 +352,7 @@ export function decodeRevision(key, data) {
         typeof value.unit !== 'string' || cleanText(value.unit, 32) !== value.unit) {
       return null;
     }
+    if (rev.type === 'plan') return validPlan(value, rev.parents) ? rev : null;
     if (value.effectWindow !== undefined && !validEffectWindow(value.effectWindow)) return null;
     if (rev.type === 'template') {
       return typeof value.hidden === 'boolean' ? rev : null;
@@ -359,10 +362,10 @@ export function decodeRevision(key, data) {
     if (value.note !== undefined && (!rev.parents.length || typeof value.note !== 'string' ||
         noteText(value.note) !== value.note || !value.note)) return null;
     if (value.deleted === true) {
-      return rev.parents.length && !value.stock && value.note === undefined &&
+      return (rev.parents.length || value.schedule?.status) && !value.stock && value.note === undefined &&
         value.effectWindow === undefined && !Object.hasOwn(value, 'amount') ? rev : null;
     }
-    return value.deleted === undefined && typeof value.amount === 'string' &&
+    return !value.schedule?.status && value.deleted === undefined && typeof value.amount === 'string' &&
       decimal(value.amount) === value.amount ? rev : null;
   } catch {
     return null;
@@ -389,7 +392,8 @@ function stockArchived(graph) {
 
 function revisionGraph(revisions) {
   const roots = revisions.filter(({ parents }) => !parents.length);
-  if (roots.length !== 1) return null;
+  const branchingRoot = revisions[0].type === 'plan' || Boolean(revisions[0].value.schedule);
+  if (!roots.length || (!branchingRoot && roots.length !== 1)) return null;
   const [root] = roots;
   const indexed = new Map(revisions.map((rev) => [rev.revisionId, rev]));
   const heads = new Set(indexed.keys());
@@ -398,7 +402,7 @@ function revisionGraph(revisions) {
   for (const rev of revisions) {
     if ((rev.type !== 'stock' && rev.value.unit !== root.value.unit) ||
         (rev.type === 'intake' && (rev.value.templateId !== root.value.templateId ||
-          rev.value.name !== root.value.name))) return null;
+          (!root.value.schedule && rev.value.name !== root.value.name)))) return null;
     remaining.set(rev.revisionId, rev.parents.length);
     for (const parent of rev.parents) {
       const previous = indexed.get(parent);
@@ -413,7 +417,7 @@ function revisionGraph(revisions) {
     }
   }
 
-  const ready = [root.revisionId];
+  const ready = roots.map(({ revisionId }) => revisionId);
   let visited = 0;
   while (ready.length) {
     const id = ready.pop();
@@ -435,13 +439,13 @@ function revisionGraph(revisions) {
 }
 
 export function makeSnapshot(revisions) {
-  const records = { template: new Map(), intake: new Map(), stock: new Map() };
+  const records = { template: new Map(), intake: new Map(), stock: new Map(), plan: new Map() };
   for (const revision of revisions) {
     const entities = records[revision.type];
     if (!entities.has(revision.entityId)) entities.set(revision.entityId, []);
     entities.get(revision.entityId).push(revision);
   }
-  const snapshot = { template: new Map(), intake: new Map(), stock: new Map(), incomplete: 0 };
+  const snapshot = { template: new Map(), intake: new Map(), stock: new Map(), plan: new Map(), incomplete: 0 };
   for (const type of Object.keys(records)) {
     for (const [id, versions] of records[type]) {
       const graph = revisionGraph(versions);
@@ -574,4 +578,124 @@ function stockState(snapshot, graph) {
         Date.parse(prior.when.instant) < countBoundary(anchor)))) disputed = true;
   }
   return { anchor, balance, disputed };
+}
+
+export function occurrenceId(templateId, date, time) {
+  return templateId + '-' + date.replaceAll('-', '') + '-' + time.replace(':', '');
+}
+
+function validEntity({ entityId, type, value }) {
+  const slot = value?.schedule;
+  if (slot === undefined) return validId(entityId);
+  return type === 'intake' && slot && validId(value.templateId) && validDay(slot.date) &&
+    typeof slot.time === 'string' && TIME.test(slot.time) && typeof slot.zone === 'string' &&
+    slot.zone.length <= 100 && ZONE.test(slot.zone) && decimal(slot.planned) === slot.planned &&
+    (slot.status === undefined || ['skipped', 'open'].includes(slot.status)) &&
+    entityId === occurrenceId(value.templateId, slot.date, slot.time);
+}
+
+export function planSlots(value) {
+  return value.slots ?? value.times.map((time) => ({ time, amount: value.amount }));
+}
+
+function validPlan(value, parents) {
+  const { effective, start, end, active, zone, days, basis, removed } = value;
+  if (value.slots === undefined && (!Array.isArray(value.times) || removed !== undefined)) return false;
+  const slots = planSlots(value);
+  return validDay(effective) && validDay(start) && (end === '' || validDay(end) && end >= start) &&
+    (value.paused === undefined || typeof value.paused === 'boolean' && !active) &&
+    (removed === undefined || removed === true && !active && !value.paused && parents.length > 0) &&
+    typeof active === 'boolean' && typeof zone === 'string' && zone.length <= 100 && ZONE.test(zone) &&
+    Array.isArray(slots) && slots.length > 0 && slots.length <= 1440 &&
+    slots.every((slot) => slot && typeof slot.time === 'string' && TIME.test(slot.time) &&
+      typeof slot.amount === 'string' && decimal(slot.amount) === slot.amount) &&
+    new Set(slots.map(({ time }) => time)).size === slots.length &&
+    Array.isArray(days) && days.length > 0 && days.every((day) => Number.isInteger(day) && day >= 0 && day < 7) &&
+    new Set(days).size === days.length && (parents.length > 1 ? parents.includes(basis) : basis === undefined);
+}
+
+// Walk only the chosen branch of each merge. Other branches remain in revision history.
+function planLineage(graph, head) {
+  const revisions = new Map(graph.revisions.map((revision) => [revision.revisionId, revision]));
+  const line = [];
+  for (let revision = head; revision; revision = revisions.get(revision.value.basis ?? revision.parents[0])) {
+    line.push(revision);
+  }
+  return line;
+}
+
+export function planHeadChoices(graph) {
+  const removals = graph.revisions.filter(({ value }) => value.removed);
+  if (!removals.length) return graph.heads;
+  const indexed = new Map(graph.revisions.map((revision) => [revision.revisionId, revision]));
+  return graph.heads.filter((head) => {
+    const seen = new Set();
+    const pending = [head.revisionId];
+    while (pending.length) {
+      const id = pending.pop();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      pending.push(...indexed.get(id).parents);
+    }
+    return removals.every(({ revisionId }) => seen.has(revisionId));
+  });
+}
+
+export function planForDate(graph, date) {
+  const choices = planHeadChoices(graph);
+  if (!choices.length) {
+    const removals = graph.revisions.filter(({ value }) => value.removed).sort((a, b) =>
+      a.value.effective.localeCompare(b.value.effective) || a.revisionId.localeCompare(b.revisionId));
+    return planLineage(graph, removals[0]).find(({ value }) => value.effective <= date);
+  }
+  const matches = choices.map((head) => planLineage(graph, head).find(({ value }) => value.effective <= date));
+  return matches.every((match) => match?.revisionId === matches[0]?.revisionId) ? matches[0] : null;
+}
+
+function scheduleDay(zone, instant = new Date()) {
+  try { return localClock(instant, zone).date; }
+  catch { return localClock(instant, 'UTC').date; }
+}
+
+export function plannedSlots(snapshot, day) {
+  const slots = new Map();
+  for (const graph of snapshot.plan?.values() ?? []) {
+    const date = day ?? scheduleDay(graph.heads[0].value.zone);
+    const plan = planForDate(graph, date);
+    if (!plan?.value.active) continue;
+    const { value } = plan;
+    const template = snapshot.template.get(graph.id);
+    // Template visibility changes are effective on the next civil day for existing plans.
+    let templateRevision = template?.heads.length === 1 ? template.heads[0] : null;
+    if (!day && (!templateRevision || templateRevision.value.hidden)) continue;
+    if (templateRevision) {
+      const versions = new Map(template.revisions.map((rev) => [rev.revisionId, rev]));
+      while (templateRevision?.parents.length && scheduleDay(value.zone, new Date(templateRevision.revisedAt)) >= date) {
+        templateRevision = versions.get(templateRevision.parents[0]);
+      }
+    }
+    if (templateRevision?.value.hidden || date < value.start || value.end && date > value.end ||
+        !value.days.includes(mondayIndex(date))) continue;
+    for (const { time, amount } of planSlots(value)) {
+      const id = occurrenceId(graph.id, date, time);
+      slots.set(id, { id, templateId: graph.id, name: value.name, unit: value.unit, date, time,
+        zone: value.zone, planned: amount, revisionId: plan.revisionId });
+    }
+  }
+  for (const graph of snapshot.intake.values()) {
+    const head = graph.heads[0];
+    const slot = head.value.schedule;
+    if (!slot || slot.date !== (day ?? scheduleDay(slot.zone))) continue;
+    const plannedSlot = slots.get(graph.id);
+    if (!day && !plannedSlot || graph.heads.length > 1 && plannedSlot ||
+        slot.status === 'open' && graph.heads.length === 1 && plannedSlot) continue;
+    const { date, time, zone, planned } = slot;
+    const { templateId, name, unit } = head.value;
+    slots.set(graph.id, { id: graph.id, templateId, name, unit, date, time,
+      zone: graph.heads.every(({ value }) => value.schedule.zone === zone) ? zone : '',
+      planned: graph.heads.every(({ value }) => value.schedule.planned === planned) ? planned : '',
+      revisionId: plannedSlot?.revisionId });
+
+  }
+  return [...slots.values()].sort((a, b) => a.time.localeCompare(b.time) || a.name.localeCompare(b.name));
 }

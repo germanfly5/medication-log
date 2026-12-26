@@ -134,7 +134,7 @@ function renderLastIntake() {
     b.root.revisedAt.localeCompare(a.root.revisedAt) || b.root.revisionId.localeCompare(a.root.revisionId));
   const last = confirmed[0]?.value;
   const uncertain = matching.some(({ heads }) => heads.length > 1 &&
-    heads.some(({ value }) => !last || value.when.instant >= last.when.instant));
+    heads.some(({ value }) => !value.schedule?.status && (!last || value.when.instant >= last.when.instant)));
   text.textContent = uncertain ? t('latestConflict')
     : last ? t('latestPrefix') + amountLabel(last) + ' · ' + entryTime(last.when) : t('noIntakesYet');
 }

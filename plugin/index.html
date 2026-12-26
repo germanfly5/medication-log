@@ -22,6 +22,7 @@
       <button type="button" data-view="comparison" aria-controls="comparison" aria-pressed="false" data-i18n="compare">Compare</button>
       <button type="button" data-view="manage" aria-controls="manage" aria-pressed="false" data-i18n="templates">Templates</button>
       <button type="button" data-view="export-panel" aria-controls="export-panel" aria-pressed="false" data-i18n="export">Export</button>
+      <button type="button" data-view="schedule" aria-controls="schedule" aria-pressed="false" data-i18n="schedule" hidden></button>
     </nav>
     <p id="load-status" role="status" aria-atomic="true" data-i18n="loading">Loading data.</p>
     <div id="write-box" hidden>
@@ -71,6 +72,11 @@
       <p id="quick-error" class="error" role="alert"></p>
     </section>
 
+    <section id="schedule" hidden>
+      <h2 data-i18n="schedule"></h2>
+      <p data-i18n="scheduleToday"></p>
+      <ul id="schedule-today" class="cards"></ul>
+    </section>
     <div id="journal" hidden>
     <section id="conflicts-section" aria-labelledby="conflicts-heading" hidden>
       <h2 id="conflicts-heading" tabindex="-1" data-i18n="conflicts">Unresolved conflicts</h2>
@@ -120,6 +126,10 @@
         <p id="compact-legend"><strong data-i18n="effectWindow"></strong> · <span data-i18n="ownEstimate"></span></p>
         <ul id="compact-entries" data-i18n-label="entriesOnDay"></ul>
       </div>
+      <label id="schedule-history-toggle" class="confirmation" hidden>
+        <input id="schedule-history-show" type="checkbox"><span data-i18n="showScheduled"></span>
+      </label>
+      <ul id="schedule-history" class="cards" hidden></ul>
       <ul id="day-entries" data-i18n-label="entriesOnDay" aria-label="Intakes on the selected day" class="cards"></ul>
     </section>
     <details id="deleted-panel" hidden>
@@ -204,8 +214,8 @@
       </fieldset>
       <p id="export-selection"></p>
       <p id="export-preview" role="status" aria-atomic="true"></p>
-      <p id="export-file-note" data-i18n="pdfPrivacy">The PDF is an unencrypted file outside the plugin's encrypted sync.</p>
-      <p id="export-desktop-path" hidden data-i18n="desktopPdf">For a PDF, sync your entries through encrypted Nextcloud sync. On Ubuntu, open Export, reload the data and repeat your selection. Then choose Create PDF and Save PDF. Verified with Super Productivity 20.3.2.</p>
+      <p id="export-file-note" data-i18n="pdfPrivacy">This PDF is saved locally without encryption. Medication Log uses Super Productivity sync, which is encrypted only if you enable encryption in the host settings.</p>
+      <p id="export-desktop-path" hidden data-i18n="desktopPdf">PDF saving is unavailable in this view. If device sync is configured, sync your entries, then reload and repeat your selection on a supported desktop app. Choose Create PDF and Save PDF there.</p>
       <div class="actions">
         <button type="button" id="export-prepare" class="primary" disabled data-i18n="createPdf">Create PDF</button>
         <a id="export-download" class="action-link" download="medication-log.pdf" hidden data-i18n="savePdf">Save PDF</a>
@@ -232,9 +242,53 @@
     </label>
   </template>
 
+  <dialog id="plan-dialog" aria-labelledby="plan-heading">
+    <form id="plan-form">
+      <h2 id="plan-heading" data-i18n="useSchedule"></h2>
+      <p id="plan-context"></p>
+      <p data-i18n="scheduleSync"></p>
+      <fieldset>
+        <div class="fields">
+          <label><span data-i18n="scheduleStart"></span><input type="date" name="start" required></label>
+          <label><span data-i18n="scheduleEnd"></span><input type="date" name="end"></label>
+          <label id="plan-effective-field" hidden><span data-i18n="effectiveDate"></span><input type="date" name="effective"></label>
+        </div>
+        <p id="plan-edit-scope" hidden data-i18n="scheduleEditScope"></p>
+        <p id="plan-restart-scope" hidden data-i18n="scheduleRestartScope"></p>
+        <fieldset><legend data-i18n="scheduleTimes"></legend>
+          <ul id="plan-slots" class="cards"></ul>
+          <button type="button" id="plan-add-slot" data-i18n="addScheduleSlot"></button>
+        </fieldset>
+        <fieldset><legend data-i18n="scheduleDays"></legend><div id="plan-days" class="actions"></div></fieldset>
+      </fieldset>
+      <p id="plan-error" class="error" role="alert"></p>
+      <div class="actions">
+        <button type="button" data-close-dialog data-i18n="cancel"></button>
+        <button type="submit" class="primary" data-i18n="saveChanges"></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="plan-delete-dialog" aria-labelledby="plan-delete-heading">
+    <h2 id="plan-delete-heading" data-i18n="deleteSchedule"></h2>
+    <p id="plan-delete-context"></p>
+    <p data-i18n="deleteScheduleHelp"></p>
+    <div class="actions">
+      <button type="button" data-close-dialog data-i18n="cancel" autofocus></button>
+      <button type="button" id="plan-delete-confirm" data-i18n="deleteSchedule"></button>
+    </div>
+  </dialog>
+  <dialog id="skip-dialog" aria-labelledby="skip-heading">
+    <h2 id="skip-heading" data-i18n="confirmSkip"></h2>
+    <p id="skip-context"></p>
+    <div class="actions">
+      <button type="button" data-close-dialog data-i18n="cancel" autofocus></button>
+      <button type="button" id="skip-confirm" data-i18n="skip"></button>
+    </div>
+  </dialog>
   <dialog id="backdate-dialog" aria-labelledby="backdate-heading">
     <form id="backdate-form">
       <h2 id="backdate-heading" data-i18n="backdate"></h2>
+      <p id="scheduled-review" hidden></p>
       <fieldset id="backdate-fields">
         <div class="fields">
           <label><span data-i18n="template"></span><select name="template" required></select></label>

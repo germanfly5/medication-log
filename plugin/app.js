@@ -239,12 +239,24 @@ function renderBackdate() {
   allocationPreview(backdateStock, value);
 }
 
+let intakeSlot = null;
+
 function openBackdate() {
-  const now = localClock();
-  if (!writable() || selectedDay >= now.date) return;
+  if (selectedDay < localClock().date) openIntakeReview(selectedDay);
+}
+
+function openIntakeReview(day, slot = null) {
+  if (!writable()) return;
+  intakeSlot = slot;
   backdateForm.reset();
-  setTemplateOptions(backdateForm.elements.template, favoritesFirst(activeTemplates()));
-  backdateClock.set({ ...now, date: selectedDay, time: '' }, false);
+  const choices = favoritesFirst(activeTemplates());
+  setTemplateOptions(backdateForm.elements.template, slot ? choices.filter(({ id }) => id === slot.templateId) : choices);
+  backdateClock.set(slot ?? { date: day, time: '', zone: localClock().zone }, false);
+  backdateForm.elements.date.readOnly = !slot;
+  if (slot) backdateForm.elements.amount.value = shownDecimal(slot.planned);
+  byId('backdate-heading').textContent = slot ? t('captureHeading') : t('backdate');
+  byId('scheduled-review').hidden = !slot;
+  byId('scheduled-review').textContent = slot ? slotLabel(slot) : '';
   backdateStock.dataset.template = '';
   configureAllocation(backdateStock, {});
   byId('backdate-error').textContent = '';
@@ -281,6 +293,8 @@ function entryTime({ date, time, zone, offsetSeconds }, includeDay = true) {
 }
 
 function valueLabel({ type, value }) {
+  if (type === 'plan') return planLabel(value);
+  if (value.schedule?.status) return value.name + ' · ' + shownDate(value.schedule.date) + ' · ' + value.schedule.time + ' · ' + (value.schedule.status === 'skipped' ? t('skipped') : t('notRecorded'));
   if (type === 'template') {
     return value.name + ' · ' + value.unit + (value.hidden ? t('archivedSuffix') : '');
   }
@@ -350,6 +364,7 @@ function renderCompactEntries(entries) {
 }
 
 function renderDay() {
+  renderScheduleHistory();
   const list = byId('day-entries');
   const status = byId('day-status');
   list.hidden = compactHistory;
@@ -486,7 +501,7 @@ noteForm.addEventListener('submit', (event) => {
 
 function renderDeleted() {
   const deleted = [...(snapshot?.intake.values() ?? [])]
-    .filter(({ heads }) => heads.length === 1 && heads[0].value.deleted)
+    .filter(({ heads }) => heads.length === 1 && heads[0].value.deleted && !heads[0].value.schedule?.status)
     .sort((a, b) => b.heads[0].revisedAt.localeCompare(a.heads[0].revisedAt));
   byId('deleted-panel').hidden = compactHistory || !deleted.length;
   byId('deleted-entries').replaceChildren(...deleted.map((graph) => {
@@ -632,6 +647,7 @@ function renderTemplates() {
       if (index > 0) actions.append(button(t('moveUp'), () => changeFavorites(graph.id, -1)));
       if (index >= 0 && index < pinned.length - 1) actions.append(button(t('moveDown'), () => changeFavorites(graph.id, 1)));
     }
+    addPlanControls(graph, actions, card);
     card.append(actions, history(graph));
     return card;
   }));
@@ -639,7 +655,7 @@ function renderTemplates() {
 
 function renderConflicts() {
   const list = byId('conflicts');
-  const conflicts = [...(snapshot?.intake.values() ?? []), ...(snapshot?.template.values() ?? [])]
+  const conflicts = [...(snapshot?.intake.values() ?? []), ...(snapshot?.template.values() ?? []), ...(snapshot?.plan?.values() ?? [])]
     .filter(({ heads }) => heads.length > 1);
   byId('conflicts-section').hidden = compactHistory || !conflicts.length;
   byId('compact-conflicts').hidden = !compactHistory || !conflicts.length;
@@ -653,19 +669,29 @@ function renderConflicts() {
   list.replaceChildren(...conflicts.map((graph) => {
     const card = element('li');
     const type = graph.heads[0].type;
-    card.append(element('strong', type === 'intake' ? t('intake') : t('template')));
+    card.append(element('strong', type === 'intake' ? t('intake') : type === 'plan' ? t('schedule') : t('template')));
     const variants = element('ul', undefined, 'variants');
     for (const head of graph.heads) {
       const variant = element('li');
       variant.append(element('p', valueLabel(head)), element('p', t('versionCreated') + shownRevisionTime(head.revisedAt)),
-        button(head.value.deleted ? t('acceptDeletion') : t('acceptVersion'), () => mutate('write-status', async () => {
+        button(head.value.deleted && !head.value.schedule?.status ? t('acceptDeletion') : t('acceptVersion'), () => mutate('write-status', async () => {
           const ids = graph.heads.map(({ revisionId }) => revisionId);
           const current = await currentHeads(type, graph.id, ids);
           const chosen = current.find(({ revisionId }) => revisionId === head.revisionId);
-          await saveRevision(newRevision(type, graph.id, ids, chosen.value), () => {
+          if (type === 'plan' && !chosen.value.removed &&
+              !planHeadChoices(snapshot.plan.get(graph.id)).some(({ revisionId }) => revisionId === chosen.revisionId)) {
+            throw new Error(t('deletedScheduleConflict'));
+          }
+          const value = type === 'plan' ? { ...chosen.value, basis: chosen.revisionId } : chosen.value;
+          await saveRevision(newRevision(type, graph.id, ids, value), () => {
             if (type === 'intake') showDay(chosen.value.when.date);
           });
         })));
+      if (type === 'plan' && !head.value.removed &&
+          !planHeadChoices(graph).some(({ revisionId }) => revisionId === head.revisionId)) {
+        variant.lastElementChild.disabled = true;
+        variant.append(element('p', t('deletedScheduleConflict')));
+      }
       if (head.value.note) variant.insertBefore(intakeNote(head.value.note), variant.lastChild);
       if (head.value.effectWindow) {
         const { delay, duration } = head.value.effectWindow;
@@ -687,6 +713,7 @@ function render() {
   renderPeriods();
   renderTemplates();
   renderStock();
+  renderSchedule();
   renderConflicts();
   renderRecent();
   renderExport();
@@ -740,7 +767,7 @@ async function refresh() {
         byId('retry').hidden = true;
         let message = t('localChange');
         if (graph.heads.length > 1) message = t('savedConflict');
-        else if (graph.heads[0].value.deleted) message = t('deletedLocal');
+        else if (graph.heads[0].value.deleted && !graph.heads[0].value.schedule?.status) message = t('deletedLocal');
         else if (revision.type === 'intake' && !revision.parents.length) {
           message = t('savedLocal');
           if (graph.heads[0].revisionId === revision.revisionId) recentIntake = revision;
@@ -923,7 +950,7 @@ templateForm.addEventListener('submit', (event) => {
   });
 });
 
-async function saveIntake(form, clock, panel, onVisible) {
+async function saveIntake(form, clock, panel, onVisible, slot) {
   const amount = decimal(form.elements.amount.value);
   const when = clock.read();
   const chosen = snapshot.template.get(form.elements.template.value);
@@ -933,10 +960,12 @@ async function saveIntake(form, clock, panel, onVisible) {
   const [head] = await currentHeads('template', chosen.id, [chosen.heads[0].revisionId]);
   verifyAllocation(panel, input, stock);
   if (head.value.hidden) throw new Error(t('templateArchived'));
+  const heads = slot ? checkSlot(slot) : [];
   const { name, unit, effectWindow } = head.value;
-  await saveRevision(newRevision('intake', randomId(), [], {
+  await saveRevision(newRevision('intake', slot?.id ?? randomId(), heads.map(({ revisionId }) => revisionId), {
     templateId: chosen.id, name, unit, amount, when, ...(stock && { stock }),
     ...(effectWindow && { effectWindow: { ...effectWindow } }),
+    ...(slot && { schedule: slotData(slot) }),
   }), () => {
     onVisible(input);
     showDay(when.date);
@@ -964,7 +993,7 @@ backdateDialog.addEventListener('cancel', (event) => { if (busy) event.preventDe
 backdateForm.addEventListener('submit', (event) => {
   event.preventDefault();
   mutate('backdate-error', async () => {
-    await saveIntake(backdateForm, backdateClock, backdateStock, () => backdateDialog.close());
+    await saveIntake(backdateForm, backdateClock, backdateStock, () => backdateDialog.close(), intakeSlot);
     // Keep the existing retry control accessible if the host has not confirmed the write.
     if (pending) backdateDialog.close();
   });
