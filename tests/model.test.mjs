@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  decimal, localClock, timeChoices, readEffectWindow, effectTimes, validDay, dayShift, makeSnapshot, revisionKey, decodeRevision,
+  decimal, localClock, timeChoices, occurrenceId, plannedSlots, planSlots, planForDate, planHeadChoices, readEffectWindow, effectTimes, validDay, dayShift, makeSnapshot, revisionKey, decodeRevision,
   calendarDays, comparisonRanges, shiftPeriod, dailyActivity, summarizePeriods, deletionValue, comparableRanges, exportEntries, exportTemplates,
 } from '../plugin/model.mjs';
 
@@ -291,4 +291,56 @@ test('Effect revisions preserve legacy records, validate the payload and keep it
   const snapshot = makeSnapshot([newer, old, template]);
   const report = exportEntries(snapshot, new Set([old.value.templateId]), '2025-01-02', '2025-01-02');
   assert.deepEqual(report.rows, [old.value]);
+});
+
+
+test('Scheduled days and explicit skips without actual entries do not affect reports', () => {
+  const templateId = id(50);
+  const root = { ...rev(70), type: 'plan', schema: 5, entityId: templateId, value: {
+    name: rootValue.name, unit: rootValue.unit, active: true, start: '2025-01-01', end: '2025-01-08',
+    effective: '2025-01-01', days: [0, 2], times: ['07:00', '20:00'], amount: '2', zone: 'Europe/Berlin',
+  } };
+  const edit = { ...root, revisionId: id(71), parents: [root.revisionId],
+    value: { ...root.value, effective: '2025-01-08', times: ['16:00'] } };
+  const date = '2025-01-06';
+  const skipped = { ...rev(72), schema: 5, entityId: occurrenceId(templateId, date, '07:00'), value: {
+    ...deletionValue(rootValue), when: utc(date, '07:00'),
+    schedule: { date, time: '07:00', planned: '2', zone: 'Europe/Berlin', status: 'skipped' },
+  } };
+  assert.deepEqual(decodeRevision(revisionKey(skipped), JSON.stringify(skipped)), skipped);
+  const snapshot = makeSnapshot([root, edit, skipped]);
+  assert.deepEqual(plannedSlots(snapshot, date).map(({time}) => time), ['07:00', '20:00']);
+  assert.deepEqual(plannedSlots(snapshot, '2025-01-07'), []);
+  assert.deepEqual(plannedSlots(snapshot, '2025-01-08').map(({time}) => time), ['16:00']);
+  assert.deepEqual(plannedSlots(snapshot, '2025-01-13'), []);
+  assert.equal(dailyActivity(snapshot.intake.values()).size, 0);
+  assert.deepEqual(summarizePeriods(snapshot, comparisonRanges(date, 'week')), []);
+  assert.deepEqual(exportEntries(snapshot, new Set([templateId]), date, date), { rows: [], conflicts: 0 });
+});
+
+
+test('Legacy shared amounts migrate on read, and a deletion fences stale plan heads', () => {
+  const base = { ...rev(81), type: 'plan', schema: 5, entityId: id(50), value: {
+    name: rootValue.name, unit: rootValue.unit, active: true, start: '2025-01-01', end: '',
+    effective: '2025-01-01', days: [0, 1, 2, 3, 4, 5, 6],
+    times: ['05:30', '11:00'], amount: '2', zone: 'Europe/Berlin',
+  } };
+  assert.deepEqual(decodeRevision(revisionKey(base), JSON.stringify(base)), base);
+  assert.deepEqual(planSlots(base.value), [{time: '05:30', amount: '2'}, {time:'11:00', amount:'2'}]);
+
+  const { times, amount, ...fields } = base.value;
+  const future = { ...base, schema: 6, revisionId: id(82), parents: [base.revisionId],
+    value: { ...fields, effective: '2025-02-02', slots: [{time:'10:00', amount:'3'}] } };
+  const removed = { ...future, revisionId: id(83), parents: [future.revisionId],
+    value: { ...future.value, active: false, effective: '2025-01-10', removed: true } };
+  const stale = { ...future, revisionId: id(84), parents: [future.revisionId],
+    value: { ...future.value, effective: '2025-02-03' } };
+  const snapshot = makeSnapshot([removed, base, stale, future]);
+  assert.equal(snapshot.incomplete, 0);
+  const graph = snapshot.plan.get(id(50));
+  assert.equal(graph.heads.length, 2);
+  assert.deepEqual(planHeadChoices(graph).map(({revisionId}) => revisionId), [removed.revisionId]);
+  assert.equal(planForDate(graph, '2025-02-05').value.removed, true);
+  assert.deepEqual(plannedSlots(snapshot, '2025-01-09').map(({planned}) => planned), ['2', '2']);
+  assert.deepEqual(plannedSlots(snapshot, '2025-02-05'), []);
 });
