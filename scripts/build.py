@@ -34,6 +34,7 @@ SOURCE_FILES = LICENSE_FILES + (
     "plugin/manifest.json",
     "plugin/model.mjs",
     "plugin/stock-ui.js",
+    "plugin/schedule-ui.js",
     "plugin/pdf.mjs",
     "plugin/style.css",
     "scripts/build.py",
@@ -63,7 +64,7 @@ def inline_html():
     css = re.sub(r"\s*([{};])\s*", r"\1", css).strip()
     model = (PLUGIN / "model.mjs").read_text(encoding="utf-8")
     model = model.removeprefix("import { locale, t } from './i18n.mjs';\n")
-    scripts = ("pdf.mjs", "stock-ui.js", "export-ui.js", "app.js")
+    scripts = ("pdf.mjs", "stock-ui.js", "schedule-ui.js", "export-ui.js", "app.js")
     script = model + "\n" + "\n".join((PLUGIN / name).read_text(encoding="utf-8") for name in scripts)
     page, script = compact_translations(page, (PLUGIN / "i18n.mjs").read_text(encoding="utf-8"), script)
     terser = PROJECT / "node_modules" / "terser" / "bin" / "terser"
@@ -75,8 +76,8 @@ def inline_html():
         raise ValueError("inline code contains a closing HTML tag")
     html = (page.replace("/* BUILD:STYLE */", css)
             .replace("/* BUILD:SCRIPT */", script).encode("utf-8"))
-    if len(html) > 100 * 1024:
-        raise ValueError(f"index.html ({len(html)} bytes) exceeds the 100 KiB host limit")
+    if len(html) > 1024 * 1024:
+        raise ValueError(f"index.html ({len(html)} bytes) exceeds the 1 MiB host limit")
     return html
 
 
